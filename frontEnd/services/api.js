@@ -28,7 +28,15 @@ function resolverBaseUrl() {
   }
 
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.hostname) {
-    return `http://${window.location.hostname}:3000/api`;
+    const host = window.location.hostname;
+    const ehLocal =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
+    if (ehLocal) {
+      return `http://${host}:3000/api`;
+    }
+    return `${window.location.origin}/api`;
   }
 
   const scriptURL = obterScriptUrl();

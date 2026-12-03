@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "installCommand": "npm install && npm --prefix frontEnd install",
+  "buildCommand": "npm --prefix frontEnd run build",
+  "outputDirectory": "frontEnd/dist",
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/health", "destination": "/api/index.js" },
+    { "source": "/((?!api/|health|_expo/|assets/|favicon\\.ico).*)", "destination": "/index.html" }
+  ]
+}

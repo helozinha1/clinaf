@@ -1,0 +1,16 @@
+{
+  "name": "clinaf",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ClinAF — Frontend Web + Backend API para deploy na Vercel",
+  "scripts": {
+    "build": "npm --prefix frontEnd run build"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.46.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "multer": "^1.4.5-lts.1"
+  }
+}
