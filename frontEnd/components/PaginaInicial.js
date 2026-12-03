@@ -3,11 +3,11 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
+import Text from './AccessibleText';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as NavigationBar from 'expo-navigation-bar';
 import Consultas from './Consultas';
@@ -35,11 +35,19 @@ function formatarProximaConsulta(consultas) {
   return `${proxima.especialidade} • ${dia}/${mes}`;
 }
 
-export default function PaginaInicial({ usuario, onSair }) {
+export default function PaginaInicial({
+  usuario,
+  onSair,
+  fatorFonte = 1,
+  onDiminuirFonte,
+  onNormalizarFonte,
+  onAumentarFonte,
+}) {
   const [aba, setAba] = useState('inicio');
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
+<<<<<<< HEAD
   const autenticado = Boolean(getToken());
 
   const [remedios, setRemedios] = useState(
@@ -88,8 +96,12 @@ export default function PaginaInicial({ usuario, onSair }) {
   const [proximaConsultaTexto, setProximaConsultaTexto] = useState(
     autenticado ? 'Carregando...' : 'Cardiologia • 02/12'
   );
+=======
+  const [remedios, setRemedios] = useState([]);
+  const [documentosMedicos, setDocumentosMedicos] = useState([]);
+>>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
 
-  const nomePaciente = usuario?.nome || 'João Batista da Silva';
+  const nomePaciente = usuario?.nome || '';
 
   function obterIniciais(nomeCompleto) {
     if (!nomeCompleto) return 'PA';
@@ -215,6 +227,7 @@ export default function PaginaInicial({ usuario, onSair }) {
             ...item,
             tomado: true,
             restam: item.restam - 1,
+            quantidade: Math.max((item.quantidade ?? item.restam) - 1, 0),
           };
         }
         return item;
@@ -265,7 +278,11 @@ export default function PaginaInicial({ usuario, onSair }) {
                 FICHA CLÍNICA DE EMERGÊNCIA
               </Text>
               <View style={styles.badgeSangue}>
+<<<<<<< HEAD
                 <Text style={styles.textoSangue}>Tipo {tipoSanguineo}</Text>
+=======
+                <Text style={styles.textoSangue}>Não informado</Text>
+>>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
               </View>
             </View>
 
@@ -275,13 +292,21 @@ export default function PaginaInicial({ usuario, onSair }) {
               <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
                 <Text style={styles.fichaLabel}>ALERGIAS</Text>
                 <Text style={styles.fichaValor}>
+<<<<<<< HEAD
                   {alergiasResumo}
+=======
+                  Nenhuma alergia cadastrada
+>>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
                 </Text>
               </View>
 
               <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
                 <Text style={styles.fichaLabel}>CONTATO FAMILIAR</Text>
+<<<<<<< HEAD
                 <Text style={styles.fichaValor}>{contatoEmergencia}</Text>
+=======
+                <Text style={styles.fichaValor}>Não informado</Text>
+>>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
               </View>
             </View>
 
@@ -329,7 +354,11 @@ export default function PaginaInicial({ usuario, onSair }) {
               onPress={() => setAba('Consultas')}
             >
               <Text style={styles.cardTagConsulta}>PRÓXIMA CONSULTA</Text>
+<<<<<<< HEAD
               <Text style={styles.cardValor}>{proximaConsultaTexto}</Text>
+=======
+              <Text style={styles.cardValor}>Nenhuma consulta agendada</Text>
+>>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
               <Text style={styles.cardLinkConsulta}>
                 Ver detalhes ou agendar pelo CEP →
               </Text>
@@ -426,19 +455,45 @@ export default function PaginaInicial({ usuario, onSair }) {
 
   let conteudo = inicio();
   if (aba === 'Consultas') conteudo = <Consultas />;
-  if (aba === 'Estoque') conteudo = <Estoque />;
-  if (aba === 'Receitas') conteudo = <Receitas />;
+  if (aba === 'Estoque') {
+    conteudo = (
+      <Estoque
+        remedios={remedios}
+        onAlterarRemedios={setRemedios}
+      />
+    );
+  }
+  if (aba === 'Receitas') {
+    conteudo = (
+      <Receitas
+        documentos={documentosMedicos}
+        onAlterarDocumentos={setDocumentosMedicos}
+      />
+    );
+  }
   if (aba === 'perfil') conteudo = <Perfil usuario={usuario} onSair={onSair} />;
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.container}>
-        <Navbar />
+      <SafeAreaView
+        style={[
+          styles.container,
+        ]}
+      >
+        <Navbar
+          fatorFonte={fatorFonte}
+          onDiminuirFonte={onDiminuirFonte}
+          onNormalizarFonte={onNormalizarFonte}
+          onAumentarFonte={onAumentarFonte}
+        />
 
         {isDesktop ? (
           <View style={styles.corpoDesktop}>
             <View style={styles.sidebarDesktop}>
-              <Footer abaAtiva={aba} onMudarAba={setAba} />
+              <Footer
+                abaAtiva={aba}
+                onMudarAba={setAba}
+              />
             </View>
             <ScrollView
               style={styles.scrollDesktop}
@@ -458,7 +513,11 @@ export default function PaginaInicial({ usuario, onSair }) {
               {aba === 'inicio' && renderCabecalhoPaciente()}
               {conteudo}
             </ScrollView>
-            <Footer abaAtiva={aba} onMudarAba={setAba} />
+            <Footer
+              abaAtiva={aba}
+              onMudarAba={setAba}
+            
+            />
           </>
         )}
       </SafeAreaView>
@@ -496,8 +555,10 @@ const styles = StyleSheet.create({
     maxWidth: 1120,
   },
   sidebarDesktop: {
-    width: 240,
+    width: 260,
     flexShrink: 0,
+    paddingTop: 24,
+    paddingHorizontal: 20,
   },
   conteudoPrincipalDesktop: {
     flex: 1,

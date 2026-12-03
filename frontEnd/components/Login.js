@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import {
   View,
-  Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
@@ -13,8 +11,18 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import PaginaInicial from './PaginaInicial';
+import Text, { TextInput } from './AccessibleText';
 
-export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisitante }) {
+export default function Login({
+  onEntrar,
+  onCadastrar,
+  onBuscarCep,
+  onEntrarVisitante,
+  fatorFonte = 1,
+  onDiminuirFonte,
+  onNormalizarFonte,
+  onAumentarFonte,
+}) {
   const [modoVisitante, setModoVisitante] = useState(false);
   const [abaAtiva, setAbaAtiva] = useState('entrar');
   const [email, setEmail] = useState('');
@@ -41,6 +49,10 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
       <PaginaInicial
         usuario={{ nome: 'Visitante' }}
         onSair={() => setModoVisitante(false)}
+        fatorFonte={fatorFonte}
+        onDiminuirFonte={onDiminuirFonte}
+        onNormalizarFonte={onNormalizarFonte}
+        onAumentarFonte={onAumentarFonte}
       />
     );
   }
@@ -199,10 +211,14 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
 
   return (
     <KeyboardAvoidingView
-      style={styles.page}
+      style={[
+        styles.page,
+      ]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={styles.header}>
+      <View
+        style={styles.header}
+      >
         <View style={styles.headerLeft}>
           <View style={styles.logoBox}>
             <Text style={styles.logoIcon}>✚</Text>
@@ -215,22 +231,22 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
           </View>
         </View>
 
-        {isDesktop && (
-          <View style={styles.headerRight}>
-            <TouchableOpacity style={styles.fontBtn}>
-              <Text style={styles.fontBtnText}>A-</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.fontBtn}>
-              <Text style={styles.fontBtnText}>A</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.fontBtn}>
-              <Text style={styles.fontBtnText}>A+</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.contrastBtn}>
-              <Text style={styles.contrastBtnText}>Alto Contraste</Text>
-            </TouchableOpacity>
-          </View>
-        )}
+        <View
+          style={[
+            styles.headerRight,
+            !isDesktop && styles.headerRightMobile,
+          ]}
+        >
+          <TouchableOpacity style={styles.fontBtn} onPress={onDiminuirFonte}>
+            <Text style={styles.fontBtnText}>A-</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.fontBtn} onPress={onNormalizarFonte}>
+            <Text style={styles.fontBtnText}>A</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.fontBtn} onPress={onAumentarFonte}>
+            <Text style={styles.fontBtnText}>A+</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -577,6 +593,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -610,6 +628,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  headerRightMobile: {
+    width: '100%',
+    justifyContent: 'flex-start',
+    gap: 6,
+  },
   fontBtn: {
     backgroundColor: 'rgba(255,255,255,0.15)',
     paddingVertical: 6,
@@ -618,17 +641,6 @@ const styles = StyleSheet.create({
   },
   fontBtnText: {
     color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  contrastBtn: {
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-  },
-  contrastBtnText: {
-    color: '#1B3B6F',
     fontSize: 12,
     fontWeight: 'bold',
   },

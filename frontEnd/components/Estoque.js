@@ -3,12 +3,11 @@ import {
   Modal,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
+<<<<<<< HEAD
 import { PRODUTOS } from '../data/mockData';
 import { api, getToken } from '../services/api';
 
@@ -31,6 +30,41 @@ export default function Estoque() {
   const isDesktop = width >= 768;
 
   const [listaProdutos, setListaProdutos] = useState(getToken() ? [] : PRODUTOS);
+=======
+import Text, { TextInput } from './AccessibleText';
+export default function Estoque({ remedios, onAlterarRemedios }) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 768;
+
+  const [listaProdutosLocal, setListaProdutosLocal] = useState([]);
+  const possuiRemediosCompartilhados = Array.isArray(remedios);
+  const listaProdutos = possuiRemediosCompartilhados
+    ? remedios.map((item) => ({
+        ...item,
+        nome: item.nome,
+        horario: item.horario || item.hora || '08:00',
+        quantidade: item.quantidade ?? item.restam ?? 0,
+        descricao: item.descricao || item.instrucao,
+      }))
+    : listaProdutosLocal;
+  const alterarLista = (novaLista) => {
+    if (possuiRemediosCompartilhados) {
+      onAlterarRemedios?.(
+        novaLista.map((item) => ({
+          ...item,
+          hora: item.horario || item.hora,
+          horario: item.horario || item.hora,
+          instrucao: item.descricao || item.instrucao,
+          descricao: item.descricao || item.instrucao,
+          restam: item.quantidade ?? item.restam ?? 0,
+          quantidade: item.quantidade ?? item.restam ?? 0,
+        }))
+      );
+    } else {
+      setListaProdutosLocal(novaLista);
+    }
+  };
+>>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
   const [modalVisivel, setModalVisivel] = useState(false);
 
   const [nome, setNome] = useState('');
@@ -99,8 +133,7 @@ export default function Estoque() {
       descricao: instrucao.trim() || 'Uso conforme orientação médica',
     };
 
-    PRODUTOS.push(novoRemedio);
-    setListaProdutos([...PRODUTOS]);
+    alterarLista([...listaProdutos, novoRemedio]);
     fecharModal();
   }
 
@@ -109,6 +142,7 @@ export default function Estoque() {
     setQtdReposicao('30');
   }
 
+<<<<<<< HEAD
   async function excluirRemedio(id) {
     if (getToken()) {
       try {
@@ -122,6 +156,10 @@ export default function Estoque() {
 
     const atualizada = listaProdutos.filter((item) => item.id !== id);
     setListaProdutos([...atualizada]);
+=======
+  function excluirRemedio(id) {
+    alterarLista(listaProdutos.filter((item) => item.id !== id));
+>>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
   }
 
   function fecharModalReposicao() {
@@ -163,7 +201,7 @@ export default function Estoque() {
       return item;
     });
 
-    setListaProdutos([...atualizada]);
+    alterarLista(atualizada);
     fecharModalReposicao();
   }
 
@@ -194,7 +232,7 @@ export default function Estoque() {
       }
       return item;
     });
-    setListaProdutos([...atualizada]);
+    alterarLista(atualizada);
   }
 
   return (

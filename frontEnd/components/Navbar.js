@@ -1,18 +1,28 @@
 import React from 'react';
 import {
   View,
-  Text,
   TouchableOpacity,
   StyleSheet,
   useWindowDimensions,
+  Platform,
 } from 'react-native';
+import Text from './AccessibleText';
 
-export default function Navbar() {
+export default function Navbar({
+  fatorFonte = 1,
+  onDiminuirFonte,
+  onNormalizarFonte,
+  onAumentarFonte,
+}) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
   return (
-    <View style={styles.header}>
+    <View
+      style={[
+        styles.header,
+      ]}
+    >
       <View style={styles.headerLeft}>
         <View style={styles.logoBox}>
           <Text style={styles.logoIcon}>✚</Text>
@@ -25,22 +35,22 @@ export default function Navbar() {
         </View>
       </View>
 
-      {isDesktop && (
-        <View style={styles.headerRight}>
-          <TouchableOpacity style={styles.fontBtn}>
+      <View
+        style={[
+          styles.headerRight,
+          !isDesktop && styles.headerRightMobile,
+        ]}
+      >
+          <TouchableOpacity style={styles.fontBtn} onPress={onDiminuirFonte}>
             <Text style={styles.fontBtnText}>A-</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.fontBtn}>
+          <TouchableOpacity style={styles.fontBtn} onPress={onNormalizarFonte}>
             <Text style={styles.fontBtnText}>A</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.fontBtn}>
+          <TouchableOpacity style={styles.fontBtn} onPress={onAumentarFonte}>
             <Text style={styles.fontBtnText}>A+</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.contrastBtn}>
-            <Text style={styles.contrastBtnText}>Alto Contraste</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      </View>
     </View>
   );
 }
@@ -53,6 +63,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
   },
   headerLeft: {
     flexDirection: 'row',
@@ -86,6 +98,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  headerRightMobile: {
+    width: '100%',
+    justifyContent: 'flex-start',
+    gap: 6,
+  },
   fontBtn: {
     backgroundColor: 'rgba(255,255,255,0.15)',
     paddingVertical: 6,
@@ -94,17 +111,6 @@ const styles = StyleSheet.create({
   },
   fontBtnText: {
     color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: 'bold',
-  },
-  contrastBtn: {
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 16,
-  },
-  contrastBtnText: {
-    color: '#1B3B6F',
     fontSize: 12,
     fontWeight: 'bold',
   },
