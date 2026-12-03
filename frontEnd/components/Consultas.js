@@ -1,13 +1,69 @@
 
+import { useEffect, useState } from 'react';
 import { CONSULTAS } from '../data/mockData';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { api, getToken } from '../services/api';
 
+function formatarHorario(dataHora) {
+  if (!dataHora) return '--:--';
+  const data = new Date(dataHora);
+  if (Number.isNaN(data.getTime())) return '--:--';
+  const h = String(data.getHours()).padStart(2, '0');
+  const m = String(data.getMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function formatarStatus(status) {
+  if (!status) return 'Agendada';
+  const mapa = {
+    agendada: 'Agendada',
+    realizada: 'Realizada',
+    cancelada: 'Cancelada',
+  };
+  return mapa[status.toLowerCase()] || status;
+}
 
 export default function Consultas() {
+  const [listaConsultas, setListaConsultas] = useState(
+    getToken() ? [] : CONSULTAS
+  );
+
+  useEffect(() => {
+    if (!getToken()) return;
+    let ativo = true;
+
+    async function carregarConsultas() {
+      try {
+        const dados = await api.consultas.listar();
+        if (ativo && Array.isArray(dados)) {
+          setListaConsultas(
+            dados.map((c) => ({
+              id: c.id,
+              horario: formatarHorario(c.data_hora),
+              paciente: c.especialidade || 'Consulta',
+              tipo:
+                [c.medico, c.clinica].filter(Boolean).join(' • ') ||
+                c.observacoes ||
+                'Consulta médica',
+              status: formatarStatus(c.status),
+            }))
+          );
+        }
+      } catch (erro) {
+        console.error('Erro ao carregar consultas:', erro);
+      }
+    }
+
+    carregarConsultas();
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
   return (
     <ScrollView contentContainerStyle={styles.conteudo}>
       <Text style={styles.titulo}>Consultas</Text>
-      {CONSULTAS.map((consulta) => (
+      {listaConsultas.map((consulta) => (
         <View style={styles.card} key={consulta.id}>
           <View style={styles.horaBox}>
             <Text style={styles.hora}>{consulta.horario}</Text>

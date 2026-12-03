@@ -123,7 +123,7 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
     }
   }
 
-  function entrar() {
+  async function entrar() {
     if (!email.trim() || !senha) {
       setErro('Preencha e-mail e senha.');
       return;
@@ -136,7 +136,7 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
     }
     setErro('');
     if (onEntrar) {
-      const retorno = onEntrar(email, senha);
+      const retorno = await onEntrar(email, senha);
       if (typeof retorno === 'string') setErro(retorno);
     }
   }
@@ -150,7 +150,7 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
     }
   }
 
-  function cadastrar() {
+  async function cadastrar() {
     if (
       !nome.trim() ||
       !email.trim() ||
@@ -179,7 +179,7 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
     }
     setErro('');
     if (onCadastrar) {
-      const retorno = onCadastrar({
+      const retorno = await onCadastrar({
         nome,
         email,
         senha,

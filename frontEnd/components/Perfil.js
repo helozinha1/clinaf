@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Modal,
@@ -11,12 +11,41 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { api, getToken } from '../services/api';
+
+function formatarDataBr(dataStr) {
+  if (!dataStr) return '';
+  const match = String(dataStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  const data = new Date(dataStr);
+  if (Number.isNaN(data.getTime())) return String(dataStr);
+  const d = String(data.getDate()).padStart(2, '0');
+  const m = String(data.getMonth() + 1).padStart(2, '0');
+  return `${d}/${m}/${data.getFullYear()}`;
+}
+
+function formatarDataIso(dataBr) {
+  const match = String(dataBr || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return null;
+  return `${match[3]}-${match[2]}-${match[1]}`;
+}
+
+function separarContatoEmergencia(texto) {
+  const limpo = String(texto || '').trim();
+  if (!limpo) return { nome: null, telefone: null };
+  const idx = limpo.search(/[\d(]/);
+  if (idx === -1) return { nome: limpo, telefone: null };
+  const nome = limpo.slice(0, idx).trim();
+  const telefone = limpo.slice(idx).trim();
+  return { nome: nome || null, telefone: telefone || null };
+}
 
 export default function Perfil({ usuario, onSair }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
- 
+  const autenticado = Boolean(getToken());
+
   const [dadosSaude, setDadosSaude] = useState({
     cns: usuario?.cns || '704 0089 4512 9034',
     nascimento: usuario?.nascimento || '14/03/1956',
@@ -28,66 +57,75 @@ export default function Perfil({ usuario, onSair }) {
 
   const nomeTitular = (usuario?.nome || 'JOÃO BATISTA DA SILVA').toUpperCase();
 
-
-  const [doencas, setDoencas] = useState([
-    'Hipertensão Arterial Controlada',
-    'Colesterol Alto (Dislipidemia)',
-    'Rinite Alérgica',
-    'Asma Brônquica',
-  ]);
+  const [doencas, setDoencas] = useState(
+    autenticado
+      ? []
+      : [
+          'Hipertensão Arterial Controlada',
+          'Colesterol Alto (Dislipidemia)',
+          'Rinite Alérgica',
+          'Asma Brônquica',
+        ]
+  );
   const [novaDoenca, setNovaDoenca] = useState('');
+  const doencasRegistrosRef = useRef([]);
 
-  
-  const [alergias, setAlergias] = useState([
-    'Rinite Alérgica',
-    'Asma Brônquica',
-  ]);
+  const [alergias, setAlergias] = useState(
+    autenticado ? [] : ['Rinite Alérgica', 'Asma Brônquica']
+  );
   const [novaAlergia, setNovaAlergia] = useState('');
   const [erroAlergia, setErroAlergia] = useState('');
+  const alergiasRegistrosRef = useRef([]);
 
+  const [vacinas, setVacinas] = useState(
+    autenticado
+      ? []
+      : [
+          {
+            id: 1,
+            nome: 'Influenza (Gripe) Tetravalente',
+            detalhe: 'Dose Anual 2026 • UBS Central Valinhos',
+            data: '15/04/2026',
+          },
+          {
+            id: 2,
+            nome: 'COVID-19 Bivalente',
+            detalhe: 'Reforço Anual • Posto de Saúde Vila Santana',
+            data: '10/06/2026',
+          },
+          {
+            id: 3,
+            nome: 'Pneumocócica 23-Valente',
+            detalhe: 'Dose Única • Centro de Especialidades',
+            data: '22/08/2025',
+          },
+        ]
+  );
 
-  const [vacinas, setVacinas] = useState([
-    {
-      id: 1,
-      nome: 'Influenza (Gripe) Tetravalente',
-      detalhe: 'Dose Anual 2026 • UBS Central Valinhos',
-      data: '15/04/2026',
-    },
-    {
-      id: 2,
-      nome: 'COVID-19 Bivalente',
-      detalhe: 'Reforço Anual • Posto de Saúde Vila Santana',
-      data: '10/06/2026',
-    },
-    {
-      id: 3,
-      nome: 'Pneumocócica 23-Valente',
-      detalhe: 'Dose Única • Centro de Especialidades',
-      data: '22/08/2025',
-    },
-  ]);
-
-
-  const [documentos, setDocumentos] = useState([
-    {
-      id: 1,
-      titulo: 'Cartão Nacional de Saúde (SUS)',
-      numero: '704 0089 4512 9034',
-      status: 'Validado',
-    },
-    {
-      id: 2,
-      titulo: 'RG — Cédula de Identidade',
-      numero: '19.482.771-4 SSP/SP',
-      status: 'Digitalizado',
-    },
-    {
-      id: 3,
-      titulo: 'CPF — Cadastro de Pessoa Física',
-      numero: '184.592.310-08',
-      status: 'Digitalizado',
-    },
-  ]);
+  const [documentos, setDocumentos] = useState(
+    autenticado
+      ? []
+      : [
+          {
+            id: 1,
+            titulo: 'Cartão Nacional de Saúde (SUS)',
+            numero: '704 0089 4512 9034',
+            status: 'Validado',
+          },
+          {
+            id: 2,
+            titulo: 'RG — Cédula de Identidade',
+            numero: '19.482.771-4 SSP/SP',
+            status: 'Digitalizado',
+          },
+          {
+            id: 3,
+            titulo: 'CPF — Cadastro de Pessoa Física',
+            numero: '184.592.310-08',
+            status: 'Digitalizado',
+          },
+        ]
+  );
 
   const [modalEditar, setModalEditar] = useState(false);
   const [formDados, setFormDados] = useState(dadosSaude);
@@ -103,6 +141,78 @@ export default function Perfil({ usuario, onSair }) {
 
   const [copiado, setCopiado] = useState(false);
 
+  useEffect(() => {
+    if (!getToken()) return;
+    let ativo = true;
+
+    async function carregarPerfilCompleto() {
+      const [resPerfil, resAlergias, resDoencas, resVacinas, resDocs] =
+        await Promise.allSettled([
+          api.perfil.obter(),
+          api.alergias.listar(),
+          api.doencas.listar(),
+          api.documentos.listar('vacina'),
+          api.documentos.listar('outro'),
+        ]);
+
+      if (!ativo) return;
+
+      if (resPerfil.status === 'fulfilled' && resPerfil.value) {
+        const p = resPerfil.value;
+        const emergencia = [
+          p.contato_emergencia_nome,
+          p.contato_emergencia_telefone,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        setDadosSaude((atual) => ({
+          ...atual,
+          cns: p.numero_sus || '',
+          nascimento: formatarDataBr(p.data_nascimento),
+          sangue: p.tipo_sanguineo || '',
+          cpf: p.cpf || '',
+          emergencia,
+        }));
+      }
+
+      if (resAlergias.status === 'fulfilled' && Array.isArray(resAlergias.value)) {
+        alergiasRegistrosRef.current = resAlergias.value;
+        setAlergias(resAlergias.value.map((a) => a.nome));
+      }
+
+      if (resDoencas.status === 'fulfilled' && Array.isArray(resDoencas.value)) {
+        doencasRegistrosRef.current = resDoencas.value;
+        setDoencas(resDoencas.value.map((d) => d.nome));
+      }
+
+      if (resVacinas.status === 'fulfilled' && Array.isArray(resVacinas.value)) {
+        setVacinas(
+          resVacinas.value.map((v) => ({
+            id: v.id,
+            nome: v.titulo,
+            detalhe: v.descricao || 'Dose registrada',
+            data: formatarDataBr(v.data_emissao || v.created_at),
+          }))
+        );
+      }
+
+      if (resDocs.status === 'fulfilled' && Array.isArray(resDocs.value)) {
+        setDocumentos(
+          resDocs.value.map((d) => ({
+            id: d.id,
+            titulo: d.titulo,
+            numero: d.descricao || 'Anexado pelo paciente',
+            status: 'Digitalizado',
+          }))
+        );
+      }
+    }
+
+    carregarPerfilCompleto();
+    return () => {
+      ativo = false;
+    };
+  }, []);
 
   function formatarData(texto) {
     const numeros = texto.replace(/\D/g, '').slice(0, 8);
@@ -126,8 +236,7 @@ export default function Perfil({ usuario, onSair }) {
     }
   }
 
-  
-  function adicionarAlergia(nomeSelecionado) {
+  async function adicionarAlergia(nomeSelecionado) {
     const termo = (nomeSelecionado ?? novaAlergia).trim();
     if (!termo) return;
 
@@ -145,66 +254,210 @@ export default function Perfil({ usuario, onSair }) {
       return;
     }
 
+    if (getToken()) {
+      try {
+        const criada = await api.alergias.criar({ nome: doencaEncontrada });
+        alergiasRegistrosRef.current = [
+          ...alergiasRegistrosRef.current,
+          criada,
+        ];
+        setAlergias([...alergias, criada.nome]);
+        setNovaAlergia('');
+        setErroAlergia('');
+      } catch (erro) {
+        setErroAlergia(erro.message || 'Erro ao adicionar alergia.');
+      }
+      return;
+    }
+
     setAlergias([...alergias, doencaEncontrada]);
     setNovaAlergia('');
     setErroAlergia('');
   }
 
-  function removerAlergia(index) {
+  async function removerAlergia(index) {
+    if (getToken()) {
+      const registro = alergiasRegistrosRef.current[index];
+      try {
+        if (registro?.id) {
+          await api.alergias.excluir(registro.id);
+        }
+        alergiasRegistrosRef.current = alergiasRegistrosRef.current.filter(
+          (_, i) => i !== index
+        );
+        setAlergias(alergias.filter((_, i) => i !== index));
+      } catch (erro) {
+        console.error('Erro ao remover alergia:', erro);
+      }
+      return;
+    }
+
     setAlergias(alergias.filter((_, i) => i !== index));
   }
 
-  function adicionarDoenca() {
+  async function adicionarDoenca() {
     if (!novaDoenca.trim()) return;
     const jaExiste = doencas.some(
       (d) => d.toLowerCase() === novaDoenca.trim().toLowerCase()
     );
     if (!jaExiste) {
-      setDoencas([...doencas, novaDoenca.trim()]);
+      if (getToken()) {
+        try {
+          const criada = await api.doencas.criar({ nome: novaDoenca.trim() });
+          doencasRegistrosRef.current = [
+            ...doencasRegistrosRef.current,
+            criada,
+          ];
+          setDoencas([...doencas, criada.nome]);
+        } catch (erro) {
+          console.error('Erro ao adicionar doença:', erro);
+        }
+      } else {
+        setDoencas([...doencas, novaDoenca.trim()]);
+      }
     }
     setNovaDoenca('');
   }
 
-  function removerDoenca(index) {
+  async function removerDoenca(index) {
     const removida = doencas[index];
+
+    if (getToken()) {
+      const registro = doencasRegistrosRef.current[index];
+      try {
+        if (registro?.id) {
+          await api.doencas.excluir(registro.id);
+        }
+        doencasRegistrosRef.current = doencasRegistrosRef.current.filter(
+          (_, i) => i !== index
+        );
+        setDoencas(doencas.filter((_, i) => i !== index));
+
+        const alergiasRemover = alergiasRegistrosRef.current.filter(
+          (a) => a.nome === removida
+        );
+        await Promise.all(
+          alergiasRemover.map((a) =>
+            a.id ? api.alergias.excluir(a.id).catch(() => {}) : Promise.resolve()
+          )
+        );
+        alergiasRegistrosRef.current = alergiasRegistrosRef.current.filter(
+          (a) => a.nome !== removida
+        );
+        setAlergias(alergias.filter((a) => a !== removida));
+      } catch (erro) {
+        console.error('Erro ao remover doença:', erro);
+      }
+      return;
+    }
+
     setDoencas(doencas.filter((_, i) => i !== index));
-   
     setAlergias(alergias.filter((a) => a !== removida));
   }
 
-  function salvarDadosSaude() {
+  async function salvarDadosSaude() {
+    if (getToken()) {
+      try {
+        const { nome: contatoNome, telefone: contatoTelefone } =
+          separarContatoEmergencia(formDados.emergencia);
+        await api.perfil.atualizar({
+          numero_sus: formDados.cns?.trim() || null,
+          data_nascimento: formatarDataIso(formDados.nascimento),
+          tipo_sanguineo: formDados.sangue?.trim() || null,
+          cpf: formDados.cpf?.trim() || null,
+          contato_emergencia_nome: contatoNome,
+          contato_emergencia_telefone: contatoTelefone,
+        });
+      } catch (erro) {
+        console.error('Erro ao salvar dados de saúde:', erro);
+      }
+    }
     setDadosSaude(formDados);
     setModalEditar(false);
   }
 
-  function salvarVacina() {
+  async function salvarVacina() {
     if (!vacinaNome.trim()) return;
-    setVacinas([
-      {
-        id: Date.now(),
-        nome: vacinaNome.trim(),
-        detalhe: vacinaDetalhe.trim() || 'Dose registrada • UBS Local',
-        data: vacinaData.length === 10 ? vacinaData : '03/12/2026',
-      },
-      ...vacinas,
-    ]);
+
+    const detalhe = vacinaDetalhe.trim() || 'Dose registrada • UBS Local';
+    const dataFormatada = vacinaData.length === 10 ? vacinaData : '03/12/2026';
+
+    if (getToken()) {
+      try {
+        const criada = await api.documentos.criar({
+          tipo: 'vacina',
+          titulo: vacinaNome.trim(),
+          descricao: detalhe,
+          data_emissao: formatarDataIso(dataFormatada),
+        });
+        setVacinas([
+          {
+            id: criada.id,
+            nome: criada.titulo,
+            detalhe: criada.descricao || detalhe,
+            data: formatarDataBr(criada.data_emissao || criada.created_at),
+          },
+          ...vacinas,
+        ]);
+      } catch (erro) {
+        console.error('Erro ao salvar vacina:', erro);
+        return;
+      }
+    } else {
+      setVacinas([
+        {
+          id: Date.now(),
+          nome: vacinaNome.trim(),
+          detalhe,
+          data: dataFormatada,
+        },
+        ...vacinas,
+      ]);
+    }
+
     setVacinaNome('');
     setVacinaDetalhe('');
     setVacinaData('');
     setModalVacina(false);
   }
 
-  function salvarDocumento() {
+  async function salvarDocumento() {
     if (!docTitulo.trim()) return;
-    setDocumentos([
-      ...documentos,
-      {
-        id: Date.now(),
-        titulo: docTitulo.trim(),
-        numero: docNumero.trim() || 'Anexado pelo paciente',
-        status: 'Digitalizado',
-      },
-    ]);
+
+    const numero = docNumero.trim() || 'Anexado pelo paciente';
+
+    if (getToken()) {
+      try {
+        const criado = await api.documentos.criar({
+          tipo: 'outro',
+          titulo: docTitulo.trim(),
+          descricao: numero,
+        });
+        setDocumentos([
+          ...documentos,
+          {
+            id: criado.id,
+            titulo: criado.titulo,
+            numero: criado.descricao || numero,
+            status: 'Digitalizado',
+          },
+        ]);
+      } catch (erro) {
+        console.error('Erro ao anexar documento:', erro);
+        return;
+      }
+    } else {
+      setDocumentos([
+        ...documentos,
+        {
+          id: Date.now(),
+          titulo: docTitulo.trim(),
+          numero,
+          status: 'Digitalizado',
+        },
+      ]);
+    }
+
     setDocTitulo('');
     setDocNumero('');
     setModalDoc(false);

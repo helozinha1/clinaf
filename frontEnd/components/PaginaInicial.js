@@ -16,38 +16,78 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/footer';
 import Receitas from './Receitas';
 import Estoque from './Estoque';
+import { api, getToken } from '../services/api';
+
+function formatarProximaConsulta(consultas) {
+  if (!Array.isArray(consultas) || consultas.length === 0) {
+    return 'Nenhuma consulta agendada';
+  }
+  const agora = Date.now();
+  const ordenadas = [...consultas].sort(
+    (a, b) => new Date(a.data_hora).getTime() - new Date(b.data_hora).getTime()
+  );
+  const proxima =
+    ordenadas.find((c) => new Date(c.data_hora).getTime() >= agora) ||
+    ordenadas[0];
+  const data = new Date(proxima.data_hora);
+  const dia = String(data.getDate()).padStart(2, '0');
+  const mes = String(data.getMonth() + 1).padStart(2, '0');
+  return `${proxima.especialidade} • ${dia}/${mes}`;
+}
 
 export default function PaginaInicial({ usuario, onSair }) {
   const [aba, setAba] = useState('inicio');
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
-  const [remedios, setRemedios] = useState([
-    {
-      id: 1,
-      hora: '08:00',
-      nome: 'Losartana Potássica 50mg',
-      instrucao: '1 comprimido em jejum',
-      restam: 18,
-      tomado: false,
-    },
-    {
-      id: 2,
-      hora: '12:00',
-      nome: 'Vitamina D3 2.000 UI',
-      instrucao: '1 cápsula junto ao almoço',
-      restam: 24,
-      tomado: true,
-    },
-    {
-      id: 3,
-      hora: '20:00',
-      nome: 'Sinvastatina 20mg',
-      instrucao: '1 comprimido após o jantar',
-      restam: 3,
-      tomado: false,
-    },
-  ]);
+  const autenticado = Boolean(getToken());
+
+  const [remedios, setRemedios] = useState(
+    autenticado
+      ? []
+      : [
+          {
+            id: 1,
+            hora: '08:00',
+            nome: 'Losartana Potássica 50mg',
+            instrucao: '1 comprimido em jejum',
+            restam: 18,
+            tomado: false,
+          },
+          {
+            id: 2,
+            hora: '12:00',
+            nome: 'Vitamina D3 2.000 UI',
+            instrucao: '1 cápsula junto ao almoço',
+            restam: 24,
+            tomado: true,
+          },
+          {
+            id: 3,
+            hora: '20:00',
+            nome: 'Sinvastatina 20mg',
+            instrucao: '1 comprimido após o jantar',
+            restam: 3,
+            tomado: false,
+          },
+        ]
+  );
+
+  const [tipoSanguineo, setTipoSanguineo] = useState(
+    usuario?.sangue || usuario?.tipo_sanguineo || (autenticado ? '—' : 'O+')
+  );
+  const [alergiasResumo, setAlergiasResumo] = useState(
+    autenticado
+      ? 'Carregando...'
+      : 'Dipirona Sódica, Penicilina, Poeira / Ácaros'
+  );
+  const [contatoEmergencia, setContatoEmergencia] = useState(
+    usuario?.emergencia ||
+      (autenticado ? 'Não informado' : 'Maria (19) 99812-4410')
+  );
+  const [proximaConsultaTexto, setProximaConsultaTexto] = useState(
+    autenticado ? 'Carregando...' : 'Cardiologia • 02/12'
+  );
 
   const nomePaciente = usuario?.nome || 'João Batista da Silva';
 
@@ -85,7 +125,89 @@ export default function PaginaInicial({ usuario, onSair }) {
     esconderBarra();
   }, []);
 
-  function confirmarDose(id) {
+  useEffect(() => {
+    if (!getToken() || aba !== 'inicio') return;
+    let ativo = true;
+
+    async function carregarResumoInicio() {
+      const [resDoses, resPerfil, resAlergias, resConsultas] =
+        await Promise.allSettled([
+          api.medicamentos.dosesHoje(),
+          api.perfil.obter(),
+          api.alergias.listar(),
+          api.consultas.listar('agendada'),
+        ]);
+
+      if (!ativo) return;
+
+      if (resDoses.status === 'fulfilled' && Array.isArray(resDoses.value)) {
+        setRemedios(
+          resDoses.value.map((med) => ({
+            id: med.id,
+            hora:
+              Array.isArray(med.horarios) && med.horarios.length > 0
+                ? med.horarios[0]
+                : '08:00',
+            nome: med.dosagem ? `${med.nome} ${med.dosagem}` : med.nome,
+            instrucao: med.instrucoes || 'Uso conforme orientação médica',
+            restam: med.estoque_atual ?? 0,
+            tomado: (med.doses_tomadas_hoje || 0) > 0,
+          }))
+        );
+      }
+
+      if (resPerfil.status === 'fulfilled' && resPerfil.value) {
+        const p = resPerfil.value;
+        setTipoSanguineo(p.tipo_sanguineo || 'Não informado');
+        const contato = [
+          p.contato_emergencia_nome,
+          p.contato_emergencia_telefone,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        setContatoEmergencia(contato || 'Não informado');
+      }
+
+      if (resAlergias.status === 'fulfilled' && Array.isArray(resAlergias.value)) {
+        const nomes = resAlergias.value.map((a) => a.nome).filter(Boolean);
+        setAlergiasResumo(
+          nomes.length > 0 ? nomes.join(', ') : 'Nenhuma alergia registrada'
+        );
+      }
+
+      if (resConsultas.status === 'fulfilled' && Array.isArray(resConsultas.value)) {
+        setProximaConsultaTexto(formatarProximaConsulta(resConsultas.value));
+      }
+    }
+
+    carregarResumoInicio();
+    return () => {
+      ativo = false;
+    };
+  }, [aba]);
+
+  async function confirmarDose(id) {
+    const alvo = remedios.find((item) => item.id === id);
+    if (!alvo || alvo.tomado || alvo.restam <= 0) return;
+
+    if (getToken()) {
+      try {
+        const resultado = await api.medicamentos.confirmarDose(id);
+        const novoEstoque =
+          resultado?.medicamento?.estoque_atual ?? Math.max(0, alvo.restam - 1);
+        setRemedios((listaAtual) =>
+          listaAtual.map((item) =>
+            item.id === id
+              ? { ...item, tomado: true, restam: novoEstoque }
+              : item
+          )
+        );
+      } catch (erro) {
+        console.error('Erro ao confirmar dose:', erro);
+      }
+      return;
+    }
+
     setRemedios((listaAtual) =>
       listaAtual.map((item) => {
         if (item.id === id && !item.tomado && item.restam > 0) {
@@ -143,7 +265,7 @@ export default function PaginaInicial({ usuario, onSair }) {
                 FICHA CLÍNICA DE EMERGÊNCIA
               </Text>
               <View style={styles.badgeSangue}>
-                <Text style={styles.textoSangue}>Tipo O+</Text>
+                <Text style={styles.textoSangue}>Tipo {tipoSanguineo}</Text>
               </View>
             </View>
 
@@ -153,13 +275,13 @@ export default function PaginaInicial({ usuario, onSair }) {
               <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
                 <Text style={styles.fichaLabel}>ALERGIAS</Text>
                 <Text style={styles.fichaValor}>
-                  Dipirona Sódica, Penicilina, Poeira / Ácaros
+                  {alergiasResumo}
                 </Text>
               </View>
 
               <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
                 <Text style={styles.fichaLabel}>CONTATO FAMILIAR</Text>
-                <Text style={styles.fichaValor}>Maria (19) 99812-4410</Text>
+                <Text style={styles.fichaValor}>{contatoEmergencia}</Text>
               </View>
             </View>
 
@@ -207,7 +329,7 @@ export default function PaginaInicial({ usuario, onSair }) {
               onPress={() => setAba('Consultas')}
             >
               <Text style={styles.cardTagConsulta}>PRÓXIMA CONSULTA</Text>
-              <Text style={styles.cardValor}>Cardiologia • 02/12</Text>
+              <Text style={styles.cardValor}>{proximaConsultaTexto}</Text>
               <Text style={styles.cardLinkConsulta}>
                 Ver detalhes ou agendar pelo CEP →
               </Text>
