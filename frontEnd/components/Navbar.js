@@ -1,12 +1,15 @@
 import React from 'react';
 import {
   View,
+  Image,
   TouchableOpacity,
   StyleSheet,
   useWindowDimensions,
   Platform,
 } from 'react-native';
 import Text from './AccessibleText';
+
+const logoClinaf = require('../assets/logo-clinaf.png');
 
 export default function Navbar({
   fatorFonte = 1,
@@ -25,7 +28,11 @@ export default function Navbar({
     >
       <View style={styles.headerLeft}>
         <View style={styles.logoBox}>
-          <Text style={styles.logoIcon}>✚</Text>
+          <Image
+            source={logoClinaf}
+            style={styles.logoImg}
+            resizeMode="contain"
+          />
         </View>
         <View>
           <Text style={styles.headerTitle}>CLINAF — Saúde & Cuidado</Text>
@@ -72,17 +79,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   logoBox: {
-    width: 36,
-    height: 36,
+    width: 96,
+    height: 42,
     borderRadius: 8,
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
-  logoIcon: {
-    color: '#1B3B6F',
-    fontSize: 20,
-    fontWeight: 'bold',
+  logoImg: {
+    width: 110,
+    height: 110,
   },
   headerTitle: {
     color: '#FFFFFF',

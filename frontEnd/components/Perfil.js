@@ -12,36 +12,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-<<<<<<< HEAD
-import { api, getToken } from '../services/api';
-
-function formatarDataBr(dataStr) {
-  if (!dataStr) return '';
-  const match = String(dataStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
-  const data = new Date(dataStr);
-  if (Number.isNaN(data.getTime())) return String(dataStr);
-  const d = String(data.getDate()).padStart(2, '0');
-  const m = String(data.getMonth() + 1).padStart(2, '0');
-  return `${d}/${m}/${data.getFullYear()}`;
-}
-
-function formatarDataIso(dataBr) {
-  const match = String(dataBr || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!match) return null;
-  return `${match[3]}-${match[2]}-${match[1]}`;
-}
-
-function separarContatoEmergencia(texto) {
-  const limpo = String(texto || '').trim();
-  if (!limpo) return { nome: null, telefone: null };
-  const idx = limpo.search(/[\d(]/);
-  if (idx === -1) return { nome: limpo, telefone: null };
-  const nome = limpo.slice(0, idx).trim();
-  const telefone = limpo.slice(idx).trim();
-  return { nome: nome || null, telefone: telefone || null };
-=======
 import Text, { TextInput } from './AccessibleText';
+import { allSettledSeguro, api, getToken } from '../services/api';
 
 const apiDoenças = 'https://clinicaltables.nlm.nih.gov/api/conditions/v3/search';
 const apiAlergias =
@@ -61,6 +33,41 @@ const TIPOS_SANGUINEOS = [
 ];
 
 const cacheTraducao = {};
+
+function formatarDataBr(dataStr) {
+  if (!dataStr) return '';
+  const match = String(dataStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  const data = new Date(dataStr);
+  if (Number.isNaN(data.getTime())) return String(dataStr);
+  const d = String(data.getDate()).padStart(2, '0');
+  const m = String(data.getMonth() + 1).padStart(2, '0');
+  return `${d}/${m}/${data.getFullYear()}`;
+}
+
+function formatarDataIso(dataBr) {
+  const match = String(dataBr || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return null;
+  return `${match[3]}-${match[2]}-${match[1]}`;
+}
+
+function mapearDocumentoPessoal(d) {
+  const ehPdf = d.arquivo_nome?.toLowerCase().endsWith('.pdf');
+  const arquivoTipo = d.arquivo_url ? (ehPdf ? 'pdf' : 'imagem') : null;
+  return {
+    id: d.id,
+    titulo: d.titulo,
+    numero: d.descricao || d.arquivo_nome || 'Anexado pelo paciente',
+    status: arquivoTipo
+      ? arquivoTipo === 'pdf'
+        ? 'PDF Anexado'
+        : 'Foto Anexada'
+      : 'Digitalizado',
+    arquivoUri: d.arquivo_url || null,
+    arquivoNome: d.arquivo_nome || null,
+    arquivoTipo,
+  };
+}
 
 async function traduzirTexto(texto, de, para) {
   const limpo = (texto || '').trim();
@@ -90,18 +97,12 @@ async function traduzirTexto(texto, de, para) {
   }
 
   return limpo;
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
 }
 
 export default function Perfil({ usuario, onSair }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
-<<<<<<< HEAD
-  const autenticado = Boolean(getToken());
-
-=======
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
   const [dadosSaude, setDadosSaude] = useState({
     cns: usuario?.cns || '',
     nascimento: usuario?.nascimento || '',
@@ -115,82 +116,12 @@ export default function Perfil({ usuario, onSair }) {
 
   const nomeTitular = (usuario?.nome || '').toUpperCase();
 
-<<<<<<< HEAD
-  const [doencas, setDoencas] = useState(
-    autenticado
-      ? []
-      : [
-          'Hipertensão Arterial Controlada',
-          'Colesterol Alto (Dislipidemia)',
-          'Rinite Alérgica',
-          'Asma Brônquica',
-        ]
-  );
-  const [novaDoenca, setNovaDoenca] = useState('');
-  const doencasRegistrosRef = useRef([]);
-
-  const [alergias, setAlergias] = useState(
-    autenticado ? [] : ['Rinite Alérgica', 'Asma Brônquica']
-  );
-  const [novaAlergia, setNovaAlergia] = useState('');
-  const [erroAlergia, setErroAlergia] = useState('');
-  const alergiasRegistrosRef = useRef([]);
-
-  const [vacinas, setVacinas] = useState(
-    autenticado
-      ? []
-      : [
-          {
-            id: 1,
-            nome: 'Influenza (Gripe) Tetravalente',
-            detalhe: 'Dose Anual 2026 • UBS Central Valinhos',
-            data: '15/04/2026',
-          },
-          {
-            id: 2,
-            nome: 'COVID-19 Bivalente',
-            detalhe: 'Reforço Anual • Posto de Saúde Vila Santana',
-            data: '10/06/2026',
-          },
-          {
-            id: 3,
-            nome: 'Pneumocócica 23-Valente',
-            detalhe: 'Dose Única • Centro de Especialidades',
-            data: '22/08/2025',
-          },
-        ]
-  );
-
-  const [documentos, setDocumentos] = useState(
-    autenticado
-      ? []
-      : [
-          {
-            id: 1,
-            titulo: 'Cartão Nacional de Saúde (SUS)',
-            numero: '704 0089 4512 9034',
-            status: 'Validado',
-          },
-          {
-            id: 2,
-            titulo: 'RG — Cédula de Identidade',
-            numero: '19.482.771-4 SSP/SP',
-            status: 'Digitalizado',
-          },
-          {
-            id: 3,
-            titulo: 'CPF — Cadastro de Pessoa Física',
-            numero: '184.592.310-08',
-            status: 'Digitalizado',
-          },
-        ]
-  );
-=======
   // Doenças + API
   const [doencas, setDoencas] = useState([]);
   const [novaDoenca, setNovaDoenca] = useState('');
   const [sugestoesDoencasApi, setSugestoesDoencasApi] = useState([]);
   const [buscandoDoencas, setBuscandoDoencas] = useState(false);
+  const doencasRegistrosRef = useRef([]);
 
   // Alergias + API
   const [alergias, setAlergias] = useState([]);
@@ -198,10 +129,10 @@ export default function Perfil({ usuario, onSair }) {
   const [erroAlergia, setErroAlergia] = useState('');
   const [listaAlergiasApi, setListaAlergiasApi] = useState([]);
   const [carregandoAlergiasApi, setCarregandoAlergiasApi] = useState(false);
+  const alergiasRegistrosRef = useRef([]);
 
   const [vacinas, setVacinas] = useState([]);
   const [documentos, setDocumentos] = useState([]);
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
 
   const [modalEditar, setModalEditar] = useState(false);
   const [formDados, setFormDados] = useState(dadosSaude);
@@ -222,76 +153,78 @@ export default function Perfil({ usuario, onSair }) {
   const [docVisualizando, setDocVisualizando] = useState(null);
   const [copiado, setCopiado] = useState(false);
 
-<<<<<<< HEAD
+  // Carrega dados do perfil do backend quando autenticado
   useEffect(() => {
     if (!getToken()) return;
     let ativo = true;
 
     async function carregarPerfilCompleto() {
-      const [resPerfil, resAlergias, resDoencas, resVacinas, resDocs] =
-        await Promise.allSettled([
-          api.perfil.obter(),
-          api.alergias.listar(),
-          api.doencas.listar(),
-          api.documentos.listar('vacina'),
-          api.documentos.listar('outro'),
-        ]);
+      try {
+        const [resPerfil, resAlergias, resDoencas, resVacinas, resDocs] =
+          await allSettledSeguro([
+            api.perfil.obter(),
+            api.alergias.listar(),
+            api.doencas.listar(),
+            api.documentos.listar('vacina'),
+            api.documentos.listar('outro'),
+          ]);
 
-      if (!ativo) return;
+        if (!ativo) return;
 
-      if (resPerfil.status === 'fulfilled' && resPerfil.value) {
-        const p = resPerfil.value;
-        const emergencia = [
-          p.contato_emergencia_nome,
-          p.contato_emergencia_telefone,
-        ]
-          .filter(Boolean)
-          .join(' ');
-        setDadosSaude((atual) => ({
-          ...atual,
-          cns: p.numero_sus || '',
-          nascimento: formatarDataBr(p.data_nascimento),
-          sangue: p.tipo_sanguineo || '',
-          cpf: p.cpf || '',
-          emergencia,
-        }));
-      }
+        if (resPerfil.status === 'fulfilled' && resPerfil.value) {
+          const p = resPerfil.value;
+          const emergenciaNome = p.contato_emergencia_nome || '';
+          const emergenciaTelefone = p.contato_emergencia_telefone || '';
+          const emergencia = [emergenciaNome, emergenciaTelefone]
+            .filter(Boolean)
+            .join(' ');
+          setDadosSaude((atual) => ({
+            ...atual,
+            cns: p.numero_sus || '',
+            nascimento: formatarDataBr(p.data_nascimento),
+            sangue: p.tipo_sanguineo || 'Não sei',
+            cpf: p.cpf || '',
+            emergenciaNome,
+            emergenciaTelefone,
+            emergencia,
+          }));
+        }
 
-      if (resAlergias.status === 'fulfilled' && Array.isArray(resAlergias.value)) {
-        alergiasRegistrosRef.current = resAlergias.value;
-        setAlergias(resAlergias.value.map((a) => a.nome));
-      }
+        if (resAlergias.status === 'fulfilled' && Array.isArray(resAlergias.value)) {
+          alergiasRegistrosRef.current = resAlergias.value;
+          setAlergias(resAlergias.value.map((a) => a.nome));
+        }
 
-      if (resDoencas.status === 'fulfilled' && Array.isArray(resDoencas.value)) {
-        doencasRegistrosRef.current = resDoencas.value;
-        setDoencas(resDoencas.value.map((d) => d.nome));
-      }
+        if (resDoencas.status === 'fulfilled' && Array.isArray(resDoencas.value)) {
+          doencasRegistrosRef.current = resDoencas.value;
+          setDoencas(resDoencas.value.map((d) => d.nome));
+        }
 
-      if (resVacinas.status === 'fulfilled' && Array.isArray(resVacinas.value)) {
-        setVacinas(
-          resVacinas.value.map((v) => ({
-            id: v.id,
-            nome: v.titulo,
-            detalhe: v.descricao || 'Dose registrada',
-            data: formatarDataBr(v.data_emissao || v.created_at),
-          }))
-        );
-      }
+        if (resVacinas.status === 'fulfilled' && Array.isArray(resVacinas.value)) {
+          setVacinas(
+            resVacinas.value.map((v) => ({
+              id: v.id,
+              nome: v.titulo,
+              detalhe: v.descricao || 'Dose registrada',
+              data: formatarDataBr(v.data_emissao || v.created_at),
+            }))
+          );
+        }
 
-      if (resDocs.status === 'fulfilled' && Array.isArray(resDocs.value)) {
-        setDocumentos(
-          resDocs.value.map((d) => ({
-            id: d.id,
-            titulo: d.titulo,
-            numero: d.descricao || 'Anexado pelo paciente',
-            status: 'Digitalizado',
-          }))
-        );
+        if (resDocs.status === 'fulfilled' && Array.isArray(resDocs.value)) {
+          setDocumentos(resDocs.value.map(mapearDocumentoPessoal));
+        }
+      } catch (erro) {
+        console.error('Erro ao carregar perfil completo:', erro);
       }
     }
 
     carregarPerfilCompleto();
-=======
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
   // Carrega taxonomia de alergias da Open Food Facts e traduz o que estiver apenas em inglês
   useEffect(() => {
     let ativo = true;
@@ -332,13 +265,10 @@ export default function Perfil({ usuario, onSair }) {
     }
 
     carregarAlergias();
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
     return () => {
       ativo = false;
     };
   }, []);
-<<<<<<< HEAD
-=======
 
   // Traduz busca (pt-BR -> en), consulta Clinical Tables e traduz resultados (en -> pt-BR)
   useEffect(() => {
@@ -402,7 +332,6 @@ export default function Perfil({ usuario, onSair }) {
       return `${num.slice(0, 3)} ${num.slice(3, 7)} ${num.slice(7)}`;
     return `${num.slice(0, 3)} ${num.slice(3, 7)} ${num.slice(7, 11)} ${num.slice(11)}`;
   }
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
 
   function formatarData(texto) {
     let numeros = texto.replace(/\D/g, '').slice(0, 8);
@@ -497,18 +426,42 @@ export default function Perfil({ usuario, onSair }) {
     return '';
   }
 
-  function salvarDadosSaude() {
+  async function salvarDadosSaude() {
     const erro = validarFormularioSaude();
     if (erro) {
       setErroForm(erro);
       return;
     }
 
+    const emergenciaNome = (formDados.emergenciaNome || '').trim();
+    const emergenciaTelefone = (formDados.emergenciaTelefone || '').trim();
+    const sangueFinal = formDados.sangue || 'Não sei';
+
+    if (getToken()) {
+      try {
+        await api.perfil.atualizar({
+          numero_sus: formDados.cns?.trim() || null,
+          data_nascimento: formatarDataIso(formDados.nascimento),
+          tipo_sanguineo: sangueFinal === 'Não sei' ? null : sangueFinal,
+          cpf: formDados.cpf?.trim() || null,
+          contato_emergencia_nome: emergenciaNome || null,
+          contato_emergencia_telefone: emergenciaTelefone || null,
+        });
+      } catch (erroApi) {
+        setErroForm(erroApi.message || 'Erro ao salvar dados no servidor.');
+        return;
+      }
+    }
+
     setErroForm('');
     setDadosSaude({
       ...formDados,
-      emergenciaNome: (formDados.emergenciaNome || '').trim(),
-      sangue: formDados.sangue || 'Não sei',
+      emergenciaNome,
+      emergenciaTelefone,
+      emergencia: [emergenciaNome, emergenciaTelefone]
+        .filter(Boolean)
+        .join(' '),
+      sangue: sangueFinal,
     });
     setModalEditar(false);
   }
@@ -530,11 +483,7 @@ export default function Perfil({ usuario, onSair }) {
     }
   }
 
-<<<<<<< HEAD
   async function adicionarAlergia(nomeSelecionado) {
-=======
-  function adicionarAlergia(nomeSelecionado) {
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
     const termo = (nomeSelecionado ?? novaAlergia).trim();
     if (!termo) return;
 
@@ -546,15 +495,9 @@ export default function Perfil({ usuario, onSair }) {
       return;
     }
 
-<<<<<<< HEAD
-    if (alergias.includes(doencaEncontrada)) {
-      setErroAlergia('Essa condição já está marcada.');
-      return;
-    }
-
     if (getToken()) {
       try {
-        const criada = await api.alergias.criar({ nome: doencaEncontrada });
+        const criada = await api.alergias.criar({ nome: termo });
         alergiasRegistrosRef.current = [
           ...alergiasRegistrosRef.current,
           criada,
@@ -568,10 +511,7 @@ export default function Perfil({ usuario, onSair }) {
       return;
     }
 
-    setAlergias([...alergias, doencaEncontrada]);
-=======
     setAlergias([...alergias, termo]);
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
     setNovaAlergia('');
     setErroAlergia('');
   }
@@ -596,23 +536,17 @@ export default function Perfil({ usuario, onSair }) {
     setAlergias(alergias.filter((_, i) => i !== index));
   }
 
-<<<<<<< HEAD
-  async function adicionarDoenca() {
-    if (!novaDoenca.trim()) return;
-=======
-  function adicionarDoenca(nomeSelecionado) {
+  async function adicionarDoenca(nomeSelecionado) {
     const termo = (nomeSelecionado ?? novaDoenca).trim();
     if (!termo) return;
 
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
     const jaExiste = doencas.some(
       (d) => d.toLowerCase() === termo.toLowerCase()
     );
     if (!jaExiste) {
-<<<<<<< HEAD
       if (getToken()) {
         try {
-          const criada = await api.doencas.criar({ nome: novaDoenca.trim() });
+          const criada = await api.doencas.criar({ nome: termo });
           doencasRegistrosRef.current = [
             ...doencasRegistrosRef.current,
             criada,
@@ -622,20 +556,14 @@ export default function Perfil({ usuario, onSair }) {
           console.error('Erro ao adicionar doença:', erro);
         }
       } else {
-        setDoencas([...doencas, novaDoenca.trim()]);
+        setDoencas([...doencas, termo]);
       }
-=======
-      setDoencas([...doencas, termo]);
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
     }
     setNovaDoenca('');
     setSugestoesDoencasApi([]);
   }
 
-<<<<<<< HEAD
   async function removerDoenca(index) {
-    const removida = doencas[index];
-
     if (getToken()) {
       const registro = doencasRegistrosRef.current[index];
       try {
@@ -646,19 +574,6 @@ export default function Perfil({ usuario, onSair }) {
           (_, i) => i !== index
         );
         setDoencas(doencas.filter((_, i) => i !== index));
-
-        const alergiasRemover = alergiasRegistrosRef.current.filter(
-          (a) => a.nome === removida
-        );
-        await Promise.all(
-          alergiasRemover.map((a) =>
-            a.id ? api.alergias.excluir(a.id).catch(() => {}) : Promise.resolve()
-          )
-        );
-        alergiasRegistrosRef.current = alergiasRegistrosRef.current.filter(
-          (a) => a.nome !== removida
-        );
-        setAlergias(alergias.filter((a) => a !== removida));
       } catch (erro) {
         console.error('Erro ao remover doença:', erro);
       }
@@ -666,32 +581,6 @@ export default function Perfil({ usuario, onSair }) {
     }
 
     setDoencas(doencas.filter((_, i) => i !== index));
-    setAlergias(alergias.filter((a) => a !== removida));
-  }
-
-  async function salvarDadosSaude() {
-    if (getToken()) {
-      try {
-        const { nome: contatoNome, telefone: contatoTelefone } =
-          separarContatoEmergencia(formDados.emergencia);
-        await api.perfil.atualizar({
-          numero_sus: formDados.cns?.trim() || null,
-          data_nascimento: formatarDataIso(formDados.nascimento),
-          tipo_sanguineo: formDados.sangue?.trim() || null,
-          cpf: formDados.cpf?.trim() || null,
-          contato_emergencia_nome: contatoNome,
-          contato_emergencia_telefone: contatoTelefone,
-        });
-      } catch (erro) {
-        console.error('Erro ao salvar dados de saúde:', erro);
-      }
-    }
-    setDadosSaude(formDados);
-    setModalEditar(false);
-=======
-  function removerDoenca(index) {
-    setDoencas(doencas.filter((_, i) => i !== index));
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
   }
 
   async function salvarVacina() {
@@ -739,51 +628,18 @@ export default function Perfil({ usuario, onSair }) {
     setModalVacina(false);
   }
 
-<<<<<<< HEAD
-  async function salvarDocumento() {
-    if (!docTitulo.trim()) return;
-
-    const numero = docNumero.trim() || 'Anexado pelo paciente';
-
+  async function removerVacina(id) {
     if (getToken()) {
       try {
-        const criado = await api.documentos.criar({
-          tipo: 'outro',
-          titulo: docTitulo.trim(),
-          descricao: numero,
-        });
-        setDocumentos([
-          ...documentos,
-          {
-            id: criado.id,
-            titulo: criado.titulo,
-            numero: criado.descricao || numero,
-            status: 'Digitalizado',
-          },
-        ]);
+        await api.documentos.excluir(id);
+        setVacinas(vacinas.filter((vac) => vac.id !== id));
       } catch (erro) {
-        console.error('Erro ao anexar documento:', erro);
-        return;
+        console.error('Erro ao remover vacina:', erro);
       }
-    } else {
-      setDocumentos([
-        ...documentos,
-        {
-          id: Date.now(),
-          titulo: docTitulo.trim(),
-          numero,
-          status: 'Digitalizado',
-        },
-      ]);
+      return;
     }
 
-    setDocTitulo('');
-    setDocNumero('');
-    setModalDoc(false);
-=======
-  function removerVacina(id) {
     setVacinas(vacinas.filter((vac) => vac.id !== id));
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
   }
 
   async function selecionarArquivoReceita() {
@@ -811,6 +667,7 @@ export default function Perfil({ usuario, onSair }) {
           uri: asset.uri,
           nome: asset.name || 'receita_medica',
           tipo: ehPdf ? 'pdf' : 'imagem',
+          mimeType: asset.mimeType,
         });
 
         if (!docTitulo.trim()) {
@@ -838,6 +695,8 @@ export default function Perfil({ usuario, onSair }) {
       uri: url,
       nome: file.name,
       tipo: ehPdf ? 'pdf' : 'imagem',
+      file,
+      mimeType: file.type,
     });
 
     if (!docTitulo.trim()) {
@@ -853,13 +712,56 @@ export default function Perfil({ usuario, onSair }) {
     setDocEditando(null);
   }
 
-  function salvarDocumento() {
+  async function salvarDocumento() {
     if (!docTitulo.trim() && !docArquivo) return;
 
     const tituloFinal = docTitulo.trim() || 'Receita Médica';
     const subtituloFinal =
       docNumero.trim() ||
       (docArquivo ? docArquivo.nome : 'Anexado pelo paciente');
+
+    if (getToken()) {
+      try {
+        const criado = await api.documentos.criar(
+          {
+            tipo: 'outro',
+            titulo: tituloFinal,
+            descricao: subtituloFinal,
+          },
+          docArquivo
+        );
+
+        const documentoFinal = {
+          ...mapearDocumentoPessoal(criado),
+          arquivoUri: criado.arquivo_url || docArquivo?.uri || null,
+          arquivoNome: criado.arquivo_nome || docArquivo?.nome || null,
+          arquivoTipo:
+            (criado.arquivo_url
+              ? criado.arquivo_nome?.toLowerCase().endsWith('.pdf')
+                ? 'pdf'
+                : 'imagem'
+              : null) ||
+            docArquivo?.tipo ||
+            null,
+        };
+
+        if (docEditando) {
+          await api.documentos.excluir(docEditando.id).catch(() => {});
+          setDocumentos(
+            documentos.map((doc) =>
+              doc.id === docEditando.id ? documentoFinal : doc
+            )
+          );
+        } else {
+          setDocumentos([...documentos, documentoFinal]);
+        }
+
+        fecharModalDoc();
+      } catch (erro) {
+        console.error('Erro ao salvar documento pessoal:', erro);
+      }
+      return;
+    }
 
     const documentoFinal = {
       id: docEditando?.id || Date.now(),
@@ -900,7 +802,17 @@ export default function Perfil({ usuario, onSair }) {
     setModalDoc(true);
   }
 
-  function removerDocumento(id) {
+  async function removerDocumento(id) {
+    if (getToken()) {
+      try {
+        await api.documentos.excluir(id);
+        setDocumentos(documentos.filter((doc) => doc.id !== id));
+      } catch (erro) {
+        console.error('Erro ao remover documento pessoal:', erro);
+      }
+      return;
+    }
+
     setDocumentos(documentos.filter((doc) => doc.id !== id));
   }
 
@@ -931,7 +843,10 @@ export default function Perfil({ usuario, onSair }) {
     .slice(0, 12);
 
   return (
-    <ScrollView contentContainerStyle={styles.conteudo}>
+    <ScrollView
+      contentContainerStyle={styles.conteudo}
+      keyboardShouldPersistTaps="always"
+    >
       <View style={[styles.topoCard, isDesktop && styles.topoCardDesktop]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.titulo}>Meu Perfil de Saúde</Text>
@@ -1039,6 +954,7 @@ export default function Perfil({ usuario, onSair }) {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="always"
               style={styles.sugestoesScroll}
               contentContainerStyle={styles.sugestoesLinha}
             >
@@ -1111,6 +1027,7 @@ export default function Perfil({ usuario, onSair }) {
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="always"
               style={styles.sugestoesScroll}
               contentContainerStyle={styles.sugestoesLinha}
             >
@@ -1338,7 +1255,10 @@ export default function Perfil({ usuario, onSair }) {
         onRequestClose={() => setModalEditar(false)}
       >
         <View style={styles.modalFundo}>
-          <ScrollView contentContainerStyle={styles.modalScrollCenter}>
+          <ScrollView
+            contentContainerStyle={styles.modalScrollCenter}
+            keyboardShouldPersistTaps="always"
+          >
             <View style={styles.modalBox}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitulo}>Editar Dados e Cartão SUS</Text>

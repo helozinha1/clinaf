@@ -12,85 +12,10 @@ import {
 } from 'react-native';
 import Text, { TextInput } from './AccessibleText';
 
-<<<<<<< HEAD
-import { useEffect, useState } from 'react';
-import { CONSULTAS } from '../data/mockData';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { api, getToken } from '../services/api';
 
-function formatarHorario(dataHora) {
-  if (!dataHora) return '--:--';
-  const data = new Date(dataHora);
-  if (Number.isNaN(data.getTime())) return '--:--';
-  const h = String(data.getHours()).padStart(2, '0');
-  const m = String(data.getMinutes()).padStart(2, '0');
-  return `${h}:${m}`;
-}
-
-function formatarStatus(status) {
-  if (!status) return 'Agendada';
-  const mapa = {
-    agendada: 'Agendada',
-    realizada: 'Realizada',
-    cancelada: 'Cancelada',
-  };
-  return mapa[status.toLowerCase()] || status;
-}
-
-export default function Consultas() {
-  const [listaConsultas, setListaConsultas] = useState(
-    getToken() ? [] : CONSULTAS
-  );
-
-  useEffect(() => {
-    if (!getToken()) return;
-    let ativo = true;
-
-    async function carregarConsultas() {
-      try {
-        const dados = await api.consultas.listar();
-        if (ativo && Array.isArray(dados)) {
-          setListaConsultas(
-            dados.map((c) => ({
-              id: c.id,
-              horario: formatarHorario(c.data_hora),
-              paciente: c.especialidade || 'Consulta',
-              tipo:
-                [c.medico, c.clinica].filter(Boolean).join(' • ') ||
-                c.observacoes ||
-                'Consulta médica',
-              status: formatarStatus(c.status),
-            }))
-          );
-        }
-      } catch (erro) {
-        console.error('Erro ao carregar consultas:', erro);
-      }
-    }
-
-    carregarConsultas();
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
-  return (
-    <ScrollView contentContainerStyle={styles.conteudo}>
-      <Text style={styles.titulo}>Consultas</Text>
-      {listaConsultas.map((consulta) => (
-        <View style={styles.card} key={consulta.id}>
-          <View style={styles.horaBox}>
-            <Text style={styles.hora}>{consulta.horario}</Text>
-          </View>
-          
-          <View style={{ flex: 1 }}>
-            <Text style={styles.paciente}>{consulta.paciente}</Text>
-            <Text style={styles.tipo}>{consulta.tipo}</Text>
-          </View>
-          <Text style={styles.status}>{consulta.status}</Text>
-=======
 const API_URL =
-  'https://api.geoapify.com/Av2/places?categories=healthcare.hospital,healthcare.clinic_or_praxis&filter=circle:-46.9961,-22.9707,5000&bias=proximity:-46.9961,-22.9707&limit=20&apiKey=3b062f15c9d84720b9bf0403a96f0163';
+  'https://api.geoapify.com/v2/places?categories=healthcare.hospital,healthcare.clinic_or_praxis&filter=circle:-46.9961,-22.9707,5000&bias=proximity:-46.9961,-22.9707&limit=20&apiKey=3b062f15c9d84720b9bf0403a96f0163';
 
 const ESPECIALIDADES = [
   'Clínico Geral',
@@ -106,7 +31,45 @@ const HORARIOS = ['08:30', '09:30', '10:30', '14:00', '15:30', '16:30'];
 
 const CLINICAS_FALLBACK = [];
 
-export default function Consultas() {
+function formatarDataBr(dataHora) {
+  if (!dataHora) return '';
+  const data = new Date(dataHora);
+  if (Number.isNaN(data.getTime())) return '';
+  const d = String(data.getDate()).padStart(2, '0');
+  const m = String(data.getMonth() + 1).padStart(2, '0');
+  return `${d}/${m}/${data.getFullYear()}`;
+}
+
+function formatarHorario(dataHora) {
+  if (!dataHora) return '--:--';
+  const data = new Date(dataHora);
+  if (Number.isNaN(data.getTime())) return '--:--';
+  const h = String(data.getHours()).padStart(2, '0');
+  const m = String(data.getMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function montarDataHoraIso(dataBr, horaStr) {
+  const match = String(dataBr || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  const [h = '08', m = '30'] = String(horaStr || '08:30').split(':');
+  if (match) {
+    return `${match[3]}-${match[2]}-${match[1]}T${h.padStart(2, '0')}:${m.padStart(2, '0')}:00-03:00`;
+  }
+  return new Date().toISOString();
+}
+
+function mapearConsulta(c) {
+  return {
+    id: c.id,
+    especialidade: (c.especialidade || 'CONSULTA').toUpperCase(),
+    clinica: c.clinica || c.medico || 'Clínica',
+    endereco: c.endereco_clinica || '',
+    data: formatarDataBr(c.data_hora),
+    horario: formatarHorario(c.data_hora),
+  };
+}
+
+export default function Consultas({ usuario }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 860;
 
@@ -116,7 +79,7 @@ export default function Consultas() {
   const [carregandoClinicas, setCarregandoClinicas] = useState(true);
   const [scrollPaiAtivo, setScrollPaiAtivo] = useState(true);
 
-  const [cep, setCep] = useState('');
+  const [cep, setCep] = useState(usuario?.cep || '');
   const [regiaoAtual, setRegiaoAtual] = useState('');
   const [cidadeUf, setCidadeUf] = useState('');
 
@@ -130,6 +93,27 @@ export default function Consultas() {
 
   useEffect(() => {
     carregarClinicasGeoapify(API_URL);
+  }, []);
+
+  useEffect(() => {
+    if (!getToken()) return;
+    let ativo = true;
+
+    async function carregarConsultas() {
+      try {
+        const dados = await api.consultas.listar('agendada');
+        if (ativo && Array.isArray(dados)) {
+          setConsultasAgendadas(dados.map(mapearConsulta));
+        }
+      } catch (erro) {
+        console.error('Erro ao carregar consultas:', erro);
+      }
+    }
+
+    carregarConsultas();
+    return () => {
+      ativo = false;
+    };
   }, []);
 
   function formatarDistancia(metros) {
@@ -233,14 +217,36 @@ export default function Consultas() {
     }
   }
 
-  function agendarNaClinica(clinica) {
+  async function agendarNaClinica(clinica) {
     const dataFinal = dataConsulta.length === 10 ? dataConsulta : '05/12/2026';
+    const enderecoFinal = cidadeUf
+      ? `${clinica.endereco} - ${cidadeUf.replace(', ', '/')}`
+      : clinica.endereco;
+
+    if (getToken()) {
+      try {
+        const criada = await api.consultas.criar({
+          especialidade,
+          clinica: clinica.nome,
+          endereco_clinica: enderecoFinal,
+          data_hora: montarDataHoraIso(dataFinal, horario),
+        });
+        setConsultasAgendadas((atual) => [mapearConsulta(criada), ...atual]);
+        setMensagemSucesso(
+          `Consulta de ${especialidade} agendada em ${clinica.nome} (${dataFinal} às ${horario}).`
+        );
+        setTimeout(() => setMensagemSucesso(''), 4000);
+      } catch (erro) {
+        console.error('Erro ao agendar consulta:', erro);
+      }
+      return;
+    }
 
     const novaConsulta = {
       id: Date.now(),
       especialidade: especialidade.toUpperCase(),
       clinica: clinica.nome,
-      endereco: `${clinica.endereco} - ${cidadeUf.replace(', ', '/')}`,
+      endereco: enderecoFinal,
       data: dataFinal,
       horario: horario,
     };
@@ -252,7 +258,17 @@ export default function Consultas() {
     setTimeout(() => setMensagemSucesso(''), 4000);
   }
 
-  function cancelarConsulta(id) {
+  async function cancelarConsulta(id) {
+    if (getToken()) {
+      try {
+        await api.consultas.excluir(id);
+        setConsultasAgendadas((atual) => atual.filter((c) => c.id !== id));
+      } catch (erro) {
+        console.error('Erro ao cancelar consulta:', erro);
+      }
+      return;
+    }
+
     setConsultasAgendadas(consultasAgendadas.filter((c) => c.id !== id));
   }
 
@@ -261,6 +277,7 @@ export default function Consultas() {
       contentContainerStyle={styles.conteudo}
       scrollEnabled={isDesktop ? true : scrollPaiAtivo}
       nestedScrollEnabled={true}
+      keyboardShouldPersistTaps="always"
     >
       <View style={styles.topoCard}>
         <Text style={styles.titulo}>Consultas & Clínicas Próximas</Text>
@@ -272,7 +289,6 @@ export default function Consultas() {
       {mensagemSucesso ? (
         <View style={styles.alertaSucesso}>
           <Text style={styles.alertaSucessoTexto}>✓ {mensagemSucesso}</Text>
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
         </View>
       ) : null}
 
@@ -294,9 +310,8 @@ export default function Consultas() {
               ]}
               contentContainerStyle={styles.listaAgendadas}
               nestedScrollEnabled={true}
+              keyboardShouldPersistTaps="always"
               showsVerticalScrollIndicator={true}
-              onTouchStart={() => !isDesktop && setScrollPaiAtivo(false)}
-              onTouchEnd={() => !isDesktop && setScrollPaiAtivo(true)}
               onScrollBeginDrag={() => !isDesktop && setScrollPaiAtivo(false)}
               onScrollEndDrag={() => !isDesktop && setScrollPaiAtivo(true)}
             >
@@ -422,9 +437,8 @@ export default function Consultas() {
               ]}
               contentContainerStyle={styles.scrollClinicasConteudo}
               nestedScrollEnabled={true}
+              keyboardShouldPersistTaps="always"
               showsVerticalScrollIndicator={true}
-              onTouchStart={() => !isDesktop && setScrollPaiAtivo(false)}
-              onTouchEnd={() => !isDesktop && setScrollPaiAtivo(true)}
               onScrollBeginDrag={() => !isDesktop && setScrollPaiAtivo(false)}
               onScrollEndDrag={() => !isDesktop && setScrollPaiAtivo(true)}
             >

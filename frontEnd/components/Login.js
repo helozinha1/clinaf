@@ -1,29 +1,29 @@
 import React, { useState } from 'react';
 import {
   View,
+  Image,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
   useWindowDimensions,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import PaginaInicial from './PaginaInicial';
 import Text, { TextInput } from './AccessibleText';
+
+const logoClinaf = require('../assets/logo-clinaf.png');
 
 export default function Login({
   onEntrar,
   onCadastrar,
   onBuscarCep,
-  onEntrarVisitante,
   fatorFonte = 1,
   onDiminuirFonte,
   onNormalizarFonte,
   onAumentarFonte,
 }) {
-  const [modoVisitante, setModoVisitante] = useState(false);
   const [abaAtiva, setAbaAtiva] = useState('entrar');
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
@@ -40,22 +40,10 @@ export default function Login({
   const [cidade, setCidade] = useState('');
   const [uf, setUf] = useState('');
   const [buscandoCep, setBuscandoCep] = useState(false);
+  const [enviando, setEnviando] = useState(false);
 
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
-
-  if (modoVisitante) {
-    return (
-      <PaginaInicial
-        usuario={{ nome: 'Visitante' }}
-        onSair={() => setModoVisitante(false)}
-        fatorFonte={fatorFonte}
-        onDiminuirFonte={onDiminuirFonte}
-        onNormalizarFonte={onNormalizarFonte}
-        onAumentarFonte={onAumentarFonte}
-      />
-    );
-  }
 
   function formatarCpf(texto) {
     const numeros = texto.replace(/\D/g, '').slice(0, 11);
@@ -82,8 +70,9 @@ export default function Login({
     setAbaAtiva(novaAba);
   }
 
-  async function handleBuscarCep(cepInformado = cep) {
-    const cepLimpo = cepInformado.replace(/\D/g, '');
+  async function handleBuscarCep(cepInformado) {
+    const valorCep = typeof cepInformado === 'string' ? cepInformado : cep;
+    const cepLimpo = String(valorCep || '').replace(/\D/g, '');
 
     if (cepLimpo.length !== 8) {
       setErro('Digite um CEP válido com 8 dígitos.');
@@ -136,6 +125,9 @@ export default function Login({
   }
 
   async function entrar() {
+    if (enviando) return;
+    Keyboard.dismiss();
+
     if (!email.trim() || !senha) {
       setErro('Preencha e-mail e senha.');
       return;
@@ -148,21 +140,20 @@ export default function Login({
     }
     setErro('');
     if (onEntrar) {
-      const retorno = await onEntrar(email, senha);
-      if (typeof retorno === 'string') setErro(retorno);
-    }
-  }
-
-  function entrarComoVisitante() {
-    setErro('');
-    if (onEntrarVisitante) {
-      onEntrarVisitante();
-    } else {
-      setModoVisitante(true);
+      setEnviando(true);
+      try {
+        const retorno = await onEntrar(email, senha);
+        if (typeof retorno === 'string' && retorno) setErro(retorno);
+      } finally {
+        setEnviando(false);
+      }
     }
   }
 
   async function cadastrar() {
+    if (enviando) return;
+    Keyboard.dismiss();
+
     if (
       !nome.trim() ||
       !email.trim() ||
@@ -191,21 +182,26 @@ export default function Login({
     }
     setErro('');
     if (onCadastrar) {
-      const retorno = await onCadastrar({
-        nome,
-        email,
-        senha,
-        cpf,
-        whatsapp,
-        cep,
-        rua,
-        numero,
-        complemento,
-        bairro,
-        cidade,
-        uf,
-      });
-      if (typeof retorno === 'string') setErro(retorno);
+      setEnviando(true);
+      try {
+        const retorno = await onCadastrar({
+          nome,
+          email,
+          senha,
+          cpf,
+          whatsapp,
+          cep,
+          rua,
+          numero,
+          complemento,
+          bairro,
+          cidade,
+          uf,
+        });
+        if (typeof retorno === 'string' && retorno) setErro(retorno);
+      } finally {
+        setEnviando(false);
+      }
     }
   }
 
@@ -221,7 +217,11 @@ export default function Login({
       >
         <View style={styles.headerLeft}>
           <View style={styles.logoBox}>
-            <Text style={styles.logoIcon}>✚</Text>
+            <Image
+              source={logoClinaf}
+              style={styles.logoImg}
+              resizeMode="contain"
+            />
           </View>
           <View>
             <Text style={styles.headerTitle}>CLINAF — Saúde & Cuidado</Text>
@@ -251,7 +251,7 @@ export default function Login({
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="always"
       >
         <View
           style={[
@@ -266,7 +266,11 @@ export default function Login({
             style={[styles.cardAzulogin, isDesktop && styles.cardAzulDesktop]}
           >
             <View style={styles.cardLogoBox}>
-              <Text style={styles.cardLogoIcon}>✚</Text>
+              <Image
+                source={logoClinaf}
+                style={styles.cardLogoImg}
+                resizeMode="contain"
+              />
             </View>
 
             <Text style={styles.cardAzulTitle}>
@@ -363,15 +367,15 @@ export default function Login({
 
                   {erro ? <Text style={styles.erro}>{erro}</Text> : null}
 
-                  <TouchableOpacity style={styles.submitBtn} onPress={entrar}>
-                    <Text style={styles.submitBtnText}>Entrar no Portal</Text>
-                  </TouchableOpacity>
-
                   <TouchableOpacity
-                    style={styles.linkBotao}
-                    onPress={entrarComoVisitante}
+                    style={[styles.submitBtn, enviando && { opacity: 0.7 }]}
+                    onPress={entrar}
+                    disabled={enviando}
+                    activeOpacity={0.7}
                   >
-                    <Text style={styles.link}>Entrar como visitante</Text>
+                    <Text style={styles.submitBtnText}>
+                      {enviando ? 'Entrando...' : 'Entrar no Portal'}
+                    </Text>
                   </TouchableOpacity>
                 </>
               ) : (
@@ -457,15 +461,19 @@ export default function Login({
                         />
                       </View>
 
-                      <Pressable
+                      <TouchableOpacity
                         style={styles.botaoCep}
-                        onPress={handleBuscarCep}
+                        onPress={() => {
+                          Keyboard.dismiss();
+                          handleBuscarCep(cep);
+                        }}
                         disabled={buscandoCep}
+                        activeOpacity={0.7}
                       >
                         <Text style={styles.botaoCepTexto}>
                           {buscandoCep ? 'Buscando...' : 'Buscar'}
                         </Text>
-                      </Pressable>
+                      </TouchableOpacity>
 
                       <Text style={styles.Buscar}>
                         Digite os 8 dígitos do CEP para preencher
@@ -568,9 +576,16 @@ export default function Login({
 
                   {erro ? <Text style={styles.erro}>{erro}</Text> : null}
 
-                  <Pressable style={styles.submitBtn} onPress={cadastrar}>
-                    <Text style={styles.submitBtnText}>Finalizar Cadastro</Text>
-                  </Pressable>
+                  <TouchableOpacity
+                    style={[styles.submitBtn, enviando && { opacity: 0.7 }]}
+                    onPress={cadastrar}
+                    disabled={enviando}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.submitBtnText}>
+                      {enviando ? 'Cadastrando...' : 'Finalizar Cadastro'}
+                    </Text>
+                  </TouchableOpacity>
                 </>
               )}
             </View>
@@ -602,17 +617,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   logoBox: {
-    width: 36,
-    height: 36,
+    width: 96,
+    height: 42,
     borderRadius: 8,
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
-  logoIcon: {
-    color: '#1B3B6F',
-    fontSize: 20,
-    fontWeight: 'bold',
+  logoImg: {
+    width: 110,
+    height: 110,
   },
   headerTitle: {
     color: '#FFFFFF',
@@ -672,18 +687,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   cardLogoBox: {
-    width: 48,
-    height: 48,
+    width: 156,
+    height: 66,
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
     marginBottom: 24,
   },
-  cardLogoIcon: {
-    color: '#1E467A',
-    fontSize: 26,
-    fontWeight: 'bold',
+  cardLogoImg: {
+    width: 180,
+    height: 180,
   },
   cardAzulTitle: {
     color: '#FFFFFF',

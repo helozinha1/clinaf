@@ -7,31 +7,29 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-<<<<<<< HEAD
-import { PRODUTOS } from '../data/mockData';
+import Text, { TextInput } from './AccessibleText';
 import { api, getToken } from '../services/api';
 
 function mapearMedicamento(med) {
+  const horario =
+    Array.isArray(med.horarios) && med.horarios.length > 0
+      ? med.horarios[0]
+      : '08:00';
+  const quantidade = med.estoque_atual ?? 0;
+  const descricao = med.instrucoes || '';
   return {
     id: med.id,
     nome: med.dosagem ? `${med.nome} ${med.dosagem}` : med.nome,
-    horario:
-      Array.isArray(med.horarios) && med.horarios.length > 0
-        ? med.horarios[0]
-        : '08:00',
-    quantidade: med.estoque_atual ?? 0,
+    horario,
+    hora: horario,
+    quantidade,
+    restam: quantidade,
     minimo: med.estoque_minimo ?? 5,
-    descricao: med.instrucoes || '',
+    descricao,
+    instrucao: descricao,
   };
 }
 
-export default function Estoque() {
-  const { width } = useWindowDimensions();
-  const isDesktop = width >= 768;
-
-  const [listaProdutos, setListaProdutos] = useState(getToken() ? [] : PRODUTOS);
-=======
-import Text, { TextInput } from './AccessibleText';
 export default function Estoque({ remedios, onAlterarRemedios }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
@@ -64,7 +62,6 @@ export default function Estoque({ remedios, onAlterarRemedios }) {
       setListaProdutosLocal(novaLista);
     }
   };
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
   const [modalVisivel, setModalVisivel] = useState(false);
 
   const [nome, setNome] = useState('');
@@ -83,7 +80,7 @@ export default function Estoque({ remedios, onAlterarRemedios }) {
       try {
         const dados = await api.medicamentos.listar();
         if (ativo && Array.isArray(dados)) {
-          setListaProdutos(dados.map(mapearMedicamento));
+          alterarLista(dados.map(mapearMedicamento));
         }
       } catch (erro) {
         console.error('Erro ao carregar medicamentos:', erro);
@@ -116,7 +113,7 @@ export default function Estoque({ remedios, onAlterarRemedios }) {
           horarios: [horario.trim() || '08:00'],
           instrucoes: instrucao.trim() || 'Uso conforme orientação médica',
         });
-        setListaProdutos((atual) => [mapearMedicamento(criado), ...atual]);
+        alterarLista([mapearMedicamento(criado), ...listaProdutos]);
         fecharModal();
       } catch (erro) {
         console.error('Erro ao cadastrar medicamento:', erro);
@@ -142,24 +139,18 @@ export default function Estoque({ remedios, onAlterarRemedios }) {
     setQtdReposicao('30');
   }
 
-<<<<<<< HEAD
   async function excluirRemedio(id) {
     if (getToken()) {
       try {
         await api.medicamentos.excluir(id);
-        setListaProdutos((atual) => atual.filter((item) => item.id !== id));
+        alterarLista(listaProdutos.filter((item) => item.id !== id));
       } catch (erro) {
         console.error('Erro ao excluir medicamento:', erro);
       }
       return;
     }
 
-    const atualizada = listaProdutos.filter((item) => item.id !== id);
-    setListaProdutos([...atualizada]);
-=======
-  function excluirRemedio(id) {
     alterarLista(listaProdutos.filter((item) => item.id !== id));
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
   }
 
   function fecharModalReposicao() {
@@ -180,8 +171,8 @@ export default function Estoque({ remedios, onAlterarRemedios }) {
           remedioReposicao.id,
           { estoque_atual: novaQuantidade }
         );
-        setListaProdutos((atual) =>
-          atual.map((item) =>
+        alterarLista(
+          listaProdutos.map((item) =>
             item.id === remedioReposicao.id
               ? mapearMedicamento(atualizado)
               : item
@@ -196,7 +187,7 @@ export default function Estoque({ remedios, onAlterarRemedios }) {
 
     const atualizada = listaProdutos.map((item) => {
       if (item.id === remedioReposicao.id) {
-        item.quantidade = novaQuantidade;
+        return { ...item, quantidade: novaQuantidade };
       }
       return item;
     });
@@ -215,8 +206,8 @@ export default function Estoque({ remedios, onAlterarRemedios }) {
         const atualizado = await api.medicamentos.atualizar(id, {
           estoque_atual: novaQuantidade,
         });
-        setListaProdutos((atual) =>
-          atual.map((item) =>
+        alterarLista(
+          listaProdutos.map((item) =>
             item.id === id ? mapearMedicamento(atualizado) : item
           )
         );
@@ -228,7 +219,7 @@ export default function Estoque({ remedios, onAlterarRemedios }) {
 
     const atualizada = listaProdutos.map((item) => {
       if (item.id === id) {
-        item.quantidade = novaQuantidade;
+        return { ...item, quantidade: novaQuantidade };
       }
       return item;
     });
@@ -236,7 +227,10 @@ export default function Estoque({ remedios, onAlterarRemedios }) {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.conteudo}>
+    <ScrollView
+      contentContainerStyle={styles.conteudo}
+      keyboardShouldPersistTaps="always"
+    >
       <View style={[styles.topoHeader, isDesktop && styles.topoHeaderDesktop]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.titulo}>Meus Remédios & Estoque</Text>

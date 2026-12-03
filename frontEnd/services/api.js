@@ -1,4 +1,26 @@
-import { Platform } from 'react-native';
+import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
+
+function obterScriptUrl() {
+  try {
+    const turbo = TurboModuleRegistry?.get?.('SourceCode');
+    const urlTurbo = turbo?.getConstants?.()?.scriptURL;
+    if (typeof urlTurbo === 'string' && urlTurbo) return urlTurbo;
+  } catch {
+    // Ignora se TurboModule não estiver disponível
+  }
+
+  try {
+    const urlConst = NativeModules?.SourceCode?.getConstants?.()?.scriptURL;
+    if (typeof urlConst === 'string' && urlConst) return urlConst;
+  } catch {
+    // Ignora fallback
+  }
+
+  const urlLegacy = NativeModules?.SourceCode?.scriptURL;
+  if (typeof urlLegacy === 'string' && urlLegacy) return urlLegacy;
+
+  return null;
+}
 
 function resolverBaseUrl() {
   if (process.env.EXPO_PUBLIC_API_URL) {
@@ -9,6 +31,20 @@ function resolverBaseUrl() {
     return `http://${window.location.hostname}:3000/api`;
   }
 
+  const scriptURL = obterScriptUrl();
+  if (typeof scriptURL === 'string') {
+    const match = scriptURL.match(/^https?:\/\/([^/:]+)/);
+    const host = match?.[1];
+    if (
+      host &&
+      host !== 'localhost' &&
+      host !== '127.0.0.1' &&
+      !host.endsWith('.exp.direct')
+    ) {
+      return `http://${host}:3000/api`;
+    }
+  }
+
   if (Platform.OS === 'android') {
     return 'http://10.0.2.2:3000/api';
   }
@@ -17,6 +53,20 @@ function resolverBaseUrl() {
 }
 
 export const API_BASE_URL = resolverBaseUrl();
+if (typeof __DEV__ !== 'undefined' && __DEV__) {
+  console.log('[ClinAF API]', API_BASE_URL);
+}
+
+export function allSettledSeguro(promises) {
+  return Promise.all(
+    promises.map((p) =>
+      Promise.resolve(p).then(
+        (value) => ({ status: 'fulfilled', value }),
+        (reason) => ({ status: 'rejected', reason })
+      )
+    )
+  );
+}
 
 let tokenAtual = null;
 
@@ -33,7 +83,7 @@ export function clearToken() {
 }
 
 async function requisitar(caminho, opcoes = {}) {
-  const { method = 'GET', body, headers = {}, precisaAuth = true } = opcoes;
+  const { method = 'GET', body, headers = {}, precisaAuth = true, timeoutMs = 15000 } = opcoes;
 
   const cabecalhos = { ...headers };
   const ehFormData = typeof FormData !== 'undefined' && body instanceof FormData;
@@ -46,15 +96,24 @@ async function requisitar(caminho, opcoes = {}) {
     cabecalhos.Authorization = `Bearer ${tokenAtual}`;
   }
 
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
   let resposta;
   try {
     resposta = await fetch(`${API_BASE_URL}${caminho}`, {
       method,
       headers: cabecalhos,
       body: body === undefined ? undefined : ehFormData ? body : JSON.stringify(body),
+      ...(controller ? { signal: controller.signal } : {}),
     });
   } catch (erro) {
-    throw new Error('Não foi possível conectar ao servidor. Verifique se o backend está rodando.');
+    if (erro?.name === 'AbortError') {
+      throw new Error(`Tempo esgotado ao conectar ao servidor (${API_BASE_URL}). Verifique se o celular e o PC estão na mesma rede.`);
+    }
+    throw new Error(`Não foi possível conectar ao servidor (${API_BASE_URL}). Verifique se o backend está rodando.`);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 
   let json = null;
@@ -69,6 +128,31 @@ async function requisitar(caminho, opcoes = {}) {
   }
 
   return json?.data ?? json;
+}
+
+function montarFormDataDocumento(dados, arquivo) {
+  const formData = new FormData();
+  Object.entries(dados || {}).forEach(([chave, valor]) => {
+    if (valor !== undefined && valor !== null && valor !== '') {
+      formData.append(chave, String(valor));
+    }
+  });
+
+  if (arquivo) {
+    if (arquivo.file) {
+      formData.append('arquivo', arquivo.file, arquivo.nome || arquivo.file.name);
+    } else if (arquivo.uri && Platform.OS !== 'web') {
+      formData.append('arquivo', {
+        uri: arquivo.uri,
+        name: arquivo.nome || 'documento',
+        type:
+          arquivo.mimeType ||
+          (arquivo.tipo === 'pdf' ? 'application/pdf' : 'image/jpeg'),
+      });
+    }
+  }
+
+  return formData;
 }
 
 export const api = {
@@ -133,11 +217,17 @@ export const api = {
       const query = tipo ? `?tipo=${encodeURIComponent(tipo)}` : '';
       return requisitar(`/documentos${query}`);
     },
-    criar: (dados) =>
-      requisitar('/documentos', {
+    criar: (dados, arquivo = null) => {
+      const temArquivoParaEnvio = Boolean(
+        arquivo && (arquivo.file || (arquivo.uri && Platform.OS !== 'web'))
+      );
+      return requisitar('/documentos', {
         method: 'POST',
-        body: dados,
-      }),
+        body: temArquivoParaEnvio
+          ? montarFormDataDocumento(dados, arquivo)
+          : dados,
+      });
+    },
     excluir: (id) =>
       requisitar(`/documentos/${id}`, {
         method: 'DELETE',
@@ -194,5 +284,19 @@ export const api = {
       requisitar(`/doencas/${id}`, {
         method: 'DELETE',
       }),
+  },
+
+  anvisa: {
+    buscarMedicamentos: (q, limite = 20) =>
+      requisitar(
+        `/anvisa/medicamentos?q=${encodeURIComponent(q || '')}&limite=${limite}`,
+        { precisaAuth: false }
+      ),
+    buscarPorRegistro: (registro) =>
+      requisitar(`/anvisa/medicamentos/registro/${encodeURIComponent(registro)}`, {
+        precisaAuth: false,
+      }),
+    listarClasses: () =>
+      requisitar('/anvisa/classes', { precisaAuth: false }),
   },
 };

@@ -6,7 +6,6 @@ import Login from './components/Login';
 import PaginaInicial from './components/PaginaInicial';
 import { api, clearToken, setToken } from './services/api';
 
-<<<<<<< HEAD
 function formatarDataBr(dataIso) {
   if (!dataIso) return '';
   const match = String(dataIso).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -15,10 +14,9 @@ function formatarDataBr(dataIso) {
 }
 
 function montarUsuario(perfil, userFallback = {}) {
-  const emergencia = [
-    perfil?.contato_emergencia_nome,
-    perfil?.contato_emergencia_telefone,
-  ]
+  const emergenciaNome = perfil?.contato_emergencia_nome || '';
+  const emergenciaTelefone = perfil?.contato_emergencia_telefone || '';
+  const emergencia = [emergenciaNome, emergenciaTelefone]
     .filter(Boolean)
     .join(' ');
 
@@ -30,8 +28,10 @@ function montarUsuario(perfil, userFallback = {}) {
     cpf: perfil?.cpf || '',
     cep: perfil?.cep || '',
     cns: perfil?.numero_sus || '',
-    sangue: perfil?.tipo_sanguineo || '',
+    sangue: perfil?.tipo_sanguineo || 'Não sei',
     nascimento: formatarDataBr(perfil?.data_nascimento),
+    emergenciaNome,
+    emergenciaTelefone,
     emergencia,
   };
 }
@@ -39,11 +39,6 @@ function montarUsuario(perfil, userFallback = {}) {
 export default function App() {
   const [tela, setTela] = useState('login');
   const [usuario, setUsuario] = useState(null);
-=======
-export default function App() {
-  const [tela, setTela] = useState('login');
-  const [usuario, setUsuario] = useState(null);
-  const [usuarios, setUsuarios] = useState([]);
   const appRootRef = useRef(null);
   const { width } = useWindowDimensions();
   const [fatorFonte, setFatorFonte] = useState(() => {
@@ -73,7 +68,6 @@ export default function App() {
   function aumentarFonte() {
     setFatorFonte((atual) => Math.min(1.3, Number((atual + 0.1).toFixed(1))));
   }
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
 
   async function entrar(email, senha) {
     try {
@@ -87,11 +81,13 @@ export default function App() {
       setToken(token);
 
       let perfil = dadosLogin?.perfil || null;
-      try {
-        const dadosMe = await api.auth.me();
-        perfil = dadosMe?.perfil || perfil;
-      } catch {
-        // Segue com os dados básicos do auth se o perfil ainda não existir
+      if (!perfil) {
+        try {
+          const dadosMe = await api.auth.me();
+          perfil = dadosMe?.perfil || perfil;
+        } catch {
+          // Segue com os dados básicos do auth se o perfil ainda não existir
+        }
       }
 
       setUsuario(montarUsuario(perfil, dadosLogin?.user));

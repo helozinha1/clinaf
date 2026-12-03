@@ -16,7 +16,7 @@ import Navbar from '../components/Navbar';
 import Footer from '../components/footer';
 import Receitas from './Receitas';
 import Estoque from './Estoque';
-import { api, getToken } from '../services/api';
+import { allSettledSeguro, api, getToken } from '../services/api';
 
 function formatarProximaConsulta(consultas) {
   if (!Array.isArray(consultas) || consultas.length === 0) {
@@ -47,59 +47,21 @@ export default function PaginaInicial({
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
-<<<<<<< HEAD
-  const autenticado = Boolean(getToken());
-
-  const [remedios, setRemedios] = useState(
-    autenticado
-      ? []
-      : [
-          {
-            id: 1,
-            hora: '08:00',
-            nome: 'Losartana Potássica 50mg',
-            instrucao: '1 comprimido em jejum',
-            restam: 18,
-            tomado: false,
-          },
-          {
-            id: 2,
-            hora: '12:00',
-            nome: 'Vitamina D3 2.000 UI',
-            instrucao: '1 cápsula junto ao almoço',
-            restam: 24,
-            tomado: true,
-          },
-          {
-            id: 3,
-            hora: '20:00',
-            nome: 'Sinvastatina 20mg',
-            instrucao: '1 comprimido após o jantar',
-            restam: 3,
-            tomado: false,
-          },
-        ]
-  );
-
-  const [tipoSanguineo, setTipoSanguineo] = useState(
-    usuario?.sangue || usuario?.tipo_sanguineo || (autenticado ? '—' : 'O+')
-  );
-  const [alergiasResumo, setAlergiasResumo] = useState(
-    autenticado
-      ? 'Carregando...'
-      : 'Dipirona Sódica, Penicilina, Poeira / Ácaros'
-  );
-  const [contatoEmergencia, setContatoEmergencia] = useState(
-    usuario?.emergencia ||
-      (autenticado ? 'Não informado' : 'Maria (19) 99812-4410')
-  );
-  const [proximaConsultaTexto, setProximaConsultaTexto] = useState(
-    autenticado ? 'Carregando...' : 'Cardiologia • 02/12'
-  );
-=======
   const [remedios, setRemedios] = useState([]);
   const [documentosMedicos, setDocumentosMedicos] = useState([]);
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
+
+  const [tipoSanguineo, setTipoSanguineo] = useState(
+    usuario?.sangue || usuario?.tipo_sanguineo || ''
+  );
+  const [alergiasResumo, setAlergiasResumo] = useState(
+    'Nenhuma alergia cadastrada'
+  );
+  const [contatoEmergencia, setContatoEmergencia] = useState(
+    usuario?.emergencia || 'Não informado'
+  );
+  const [proximaConsultaTexto, setProximaConsultaTexto] = useState(
+    'Nenhuma consulta agendada'
+  );
 
   const nomePaciente = usuario?.nome || '';
 
@@ -142,53 +104,66 @@ export default function PaginaInicial({
     let ativo = true;
 
     async function carregarResumoInicio() {
-      const [resDoses, resPerfil, resAlergias, resConsultas] =
-        await Promise.allSettled([
-          api.medicamentos.dosesHoje(),
-          api.perfil.obter(),
-          api.alergias.listar(),
-          api.consultas.listar('agendada'),
-        ]);
+      try {
+        const [resDoses, resPerfil, resAlergias, resConsultas] =
+          await allSettledSeguro([
+            api.medicamentos.dosesHoje(),
+            api.perfil.obter(),
+            api.alergias.listar(),
+            api.consultas.listar('agendada'),
+          ]);
 
-      if (!ativo) return;
+        if (!ativo) return;
 
-      if (resDoses.status === 'fulfilled' && Array.isArray(resDoses.value)) {
-        setRemedios(
-          resDoses.value.map((med) => ({
-            id: med.id,
-            hora:
-              Array.isArray(med.horarios) && med.horarios.length > 0
-                ? med.horarios[0]
-                : '08:00',
-            nome: med.dosagem ? `${med.nome} ${med.dosagem}` : med.nome,
-            instrucao: med.instrucoes || 'Uso conforme orientação médica',
-            restam: med.estoque_atual ?? 0,
-            tomado: (med.doses_tomadas_hoje || 0) > 0,
-          }))
-        );
-      }
+        if (resDoses.status === 'fulfilled' && Array.isArray(resDoses.value)) {
+          setRemedios(
+            resDoses.value.map((med) => {
+              const hora =
+                Array.isArray(med.horarios) && med.horarios.length > 0
+                  ? med.horarios[0]
+                  : '08:00';
+              const instrucao = med.instrucoes || 'Uso conforme orientação médica';
+              const qtd = med.estoque_atual ?? 0;
+              return {
+                id: med.id,
+                hora,
+                horario: hora,
+                nome: med.dosagem ? `${med.nome} ${med.dosagem}` : med.nome,
+                instrucao,
+                descricao: instrucao,
+                restam: qtd,
+                quantidade: qtd,
+                minimo: med.estoque_minimo ?? 5,
+                tomado: (med.doses_tomadas_hoje || 0) > 0,
+              };
+            })
+          );
+        }
 
-      if (resPerfil.status === 'fulfilled' && resPerfil.value) {
-        const p = resPerfil.value;
-        setTipoSanguineo(p.tipo_sanguineo || 'Não informado');
-        const contato = [
-          p.contato_emergencia_nome,
-          p.contato_emergencia_telefone,
-        ]
-          .filter(Boolean)
-          .join(' ');
-        setContatoEmergencia(contato || 'Não informado');
-      }
+        if (resPerfil.status === 'fulfilled' && resPerfil.value) {
+          const p = resPerfil.value;
+          setTipoSanguineo(p.tipo_sanguineo || '');
+          const contato = [
+            p.contato_emergencia_nome,
+            p.contato_emergencia_telefone,
+          ]
+            .filter(Boolean)
+            .join(' ');
+          setContatoEmergencia(contato || 'Não informado');
+        }
 
-      if (resAlergias.status === 'fulfilled' && Array.isArray(resAlergias.value)) {
-        const nomes = resAlergias.value.map((a) => a.nome).filter(Boolean);
-        setAlergiasResumo(
-          nomes.length > 0 ? nomes.join(', ') : 'Nenhuma alergia registrada'
-        );
-      }
+        if (resAlergias.status === 'fulfilled' && Array.isArray(resAlergias.value)) {
+          const nomes = resAlergias.value.map((a) => a.nome).filter(Boolean);
+          setAlergiasResumo(
+            nomes.length > 0 ? nomes.join(', ') : 'Nenhuma alergia cadastrada'
+          );
+        }
 
-      if (resConsultas.status === 'fulfilled' && Array.isArray(resConsultas.value)) {
-        setProximaConsultaTexto(formatarProximaConsulta(resConsultas.value));
+        if (resConsultas.status === 'fulfilled' && Array.isArray(resConsultas.value)) {
+          setProximaConsultaTexto(formatarProximaConsulta(resConsultas.value));
+        }
+      } catch (erro) {
+        console.error('Erro ao carregar resumo inicial:', erro);
       }
     }
 
@@ -278,11 +253,11 @@ export default function PaginaInicial({
                 FICHA CLÍNICA DE EMERGÊNCIA
               </Text>
               <View style={styles.badgeSangue}>
-<<<<<<< HEAD
-                <Text style={styles.textoSangue}>Tipo {tipoSanguineo}</Text>
-=======
-                <Text style={styles.textoSangue}>Não informado</Text>
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
+                <Text style={styles.textoSangue}>
+                  {tipoSanguineo && tipoSanguineo !== 'Não sei'
+                    ? `Tipo ${tipoSanguineo}`
+                    : 'Não informado'}
+                </Text>
               </View>
             </View>
 
@@ -292,21 +267,13 @@ export default function PaginaInicial({
               <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
                 <Text style={styles.fichaLabel}>ALERGIAS</Text>
                 <Text style={styles.fichaValor}>
-<<<<<<< HEAD
                   {alergiasResumo}
-=======
-                  Nenhuma alergia cadastrada
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
                 </Text>
               </View>
 
               <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
                 <Text style={styles.fichaLabel}>CONTATO FAMILIAR</Text>
-<<<<<<< HEAD
                 <Text style={styles.fichaValor}>{contatoEmergencia}</Text>
-=======
-                <Text style={styles.fichaValor}>Não informado</Text>
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
               </View>
             </View>
 
@@ -354,11 +321,7 @@ export default function PaginaInicial({
               onPress={() => setAba('Consultas')}
             >
               <Text style={styles.cardTagConsulta}>PRÓXIMA CONSULTA</Text>
-<<<<<<< HEAD
               <Text style={styles.cardValor}>{proximaConsultaTexto}</Text>
-=======
-              <Text style={styles.cardValor}>Nenhuma consulta agendada</Text>
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
               <Text style={styles.cardLinkConsulta}>
                 Ver detalhes ou agendar pelo CEP →
               </Text>
@@ -454,7 +417,7 @@ export default function PaginaInicial({
   }
 
   let conteudo = inicio();
-  if (aba === 'Consultas') conteudo = <Consultas />;
+  if (aba === 'Consultas') conteudo = <Consultas usuario={usuario} />;
   if (aba === 'Estoque') {
     conteudo = (
       <Estoque
@@ -498,6 +461,7 @@ export default function PaginaInicial({
             <ScrollView
               style={styles.scrollDesktop}
               contentContainerStyle={styles.scrollDesktopContent}
+              keyboardShouldPersistTaps="always"
             >
               <View style={styles.wrapperDesktop}>
                 <View style={styles.conteudoPrincipalDesktop}>
@@ -509,7 +473,10 @@ export default function PaginaInicial({
           </View>
         ) : (
           <>
-            <ScrollView contentContainerStyle={styles.conteudo}>
+            <ScrollView
+              contentContainerStyle={styles.conteudo}
+              keyboardShouldPersistTaps="always"
+            >
               {aba === 'inicio' && renderCabecalhoPaciente()}
               {conteudo}
             </ScrollView>

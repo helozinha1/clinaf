@@ -1,65 +1,4 @@
-<<<<<<< HEAD
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { RECEITAS } from '../data/mockData';
-import { api, getToken } from '../services/api';
-
-function formatarDataBr(dataStr) {
-  if (!dataStr) return '';
-  const match = String(dataStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
-  const data = new Date(dataStr);
-  if (Number.isNaN(data.getTime())) return String(dataStr);
-  const d = String(data.getDate()).padStart(2, '0');
-  const m = String(data.getMonth() + 1).padStart(2, '0');
-  return `${d}/${m}/${data.getFullYear()}`;
-}
-
-export default function Receitas() {
-  const [listaReceitas, setListaReceitas] = useState(
-    getToken() ? [] : RECEITAS
-  );
-
-  useEffect(() => {
-    if (!getToken()) return;
-    let ativo = true;
-
-    async function carregarReceitas() {
-      try {
-        const dados = await api.documentos.listar('receita');
-        if (ativo && Array.isArray(dados)) {
-          setListaReceitas(
-            dados.map((doc) => ({
-              id: doc.id,
-              paciente: doc.medico || 'Receita Médica',
-              medicamento: doc.descricao
-                ? `${doc.titulo} — ${doc.descricao}`
-                : doc.titulo,
-              data: formatarDataBr(doc.data_emissao || doc.created_at),
-            }))
-          );
-        }
-      } catch (erro) {
-        console.error('Erro ao carregar receitas:', erro);
-      }
-    }
-
-    carregarReceitas();
-    return () => {
-      ativo = false;
-    };
-  }, []);
-
-  return (
-    <ScrollView contentContainerStyle={styles.conteudo}>
-      <Text style={styles.titulo}>Receitas</Text>
-      {listaReceitas.map((receita) => (
-        <View style={styles.card} key={receita.id}>
-          <Text style={styles.paciente}>{receita.paciente}</Text>
-          <Text style={styles.medicamento}>{receita.medicamento}</Text>
-          <Text style={styles.data}>{receita.data}</Text>
-=======
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -73,10 +12,63 @@ import {
   View,
 } from 'react-native';
 import Text, { TextInput } from './AccessibleText';
+import { api, getToken } from '../services/api';
 
 const DOCUMENTOS_INICIAIS = [];
 
 const FILTROS = ['Todas', 'Receitas', 'Exames', 'Vacinas'];
+
+const TIPO_PARA_CATEGORIA = {
+  receita: { categoria: 'Receitas', badge: 'RECEITA' },
+  exame: { categoria: 'Exames', badge: 'EXAME' },
+  vacina: { categoria: 'Vacinas', badge: 'VACINA' },
+};
+
+const CATEGORIA_PARA_TIPO = {
+  Receitas: 'receita',
+  Exames: 'exame',
+  Vacinas: 'vacina',
+};
+
+function formatarDataBr(dataStr) {
+  if (!dataStr) return '';
+  const match = String(dataStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) return `${match[3]}/${match[2]}/${match[1]}`;
+  const data = new Date(dataStr);
+  if (Number.isNaN(data.getTime())) return String(dataStr);
+  const d = String(data.getDate()).padStart(2, '0');
+  const m = String(data.getMonth() + 1).padStart(2, '0');
+  return `${d}/${m}/${data.getFullYear()}`;
+}
+
+function formatarDataIso(dataBr) {
+  const match = String(dataBr || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return null;
+  return `${match[3]}-${match[2]}-${match[1]}`;
+}
+
+function mapearDocumento(doc) {
+  const info = TIPO_PARA_CATEGORIA[doc.tipo] || TIPO_PARA_CATEGORIA.receita;
+  const ehPdf = doc.arquivo_nome?.toLowerCase().endsWith('.pdf');
+  return {
+    id: doc.id,
+    categoria: info.categoria,
+    badge: info.badge,
+    data: formatarDataBr(doc.data_emissao || doc.created_at),
+    titulo: doc.titulo,
+    emissor: doc.medico || 'Médico / Unidade de Saúde',
+    validade: doc.data_validade
+      ? `Válida até ${formatarDataBr(doc.data_validade)}`
+      : info.categoria === 'Exames'
+      ? 'Resultado Liberado'
+      : 'Documento Digitalizado',
+    destaqueAlerta: false,
+    detalhesPrescricao: doc.descricao || 'Documento anexado pelo paciente.',
+    arquivoUri: doc.arquivo_url || null,
+    arquivoNome: doc.arquivo_nome || null,
+    arquivoTipo: doc.arquivo_url ? (ehPdf ? 'pdf' : 'imagem') : null,
+  };
+}
 
 export default function Receitas({ documentos: documentosCompartilhados, onAlterarDocumentos }) {
   const { width } = useWindowDimensions();
@@ -110,6 +102,28 @@ export default function Receitas({ documentos: documentosCompartilhados, onAlter
   // Modal Visualizar Receita / Exame
   const [itemSelecionado, setItemSelecionado] = useState(null);
 
+  useEffect(() => {
+    if (!getToken()) return;
+    let ativo = true;
+
+    async function carregarDocumentos() {
+      try {
+        const dados = await api.documentos.listar();
+        if (ativo && Array.isArray(dados)) {
+          const filtrados = dados.filter((d) => TIPO_PARA_CATEGORIA[d.tipo]);
+          alterarDocumentos(filtrados.map(mapearDocumento));
+        }
+      } catch (erro) {
+        console.error('Erro ao carregar documentos médicos:', erro);
+      }
+    }
+
+    carregarDocumentos();
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
   function formatarData(texto) {
     const numeros = texto.replace(/\D/g, '').slice(0, 8);
     if (numeros.length <= 2) return numeros;
@@ -142,6 +156,7 @@ export default function Receitas({ documentos: documentosCompartilhados, onAlter
           uri: asset.uri,
           nome: asset.name || 'documento_medico',
           tipo: ehPdf ? 'pdf' : 'imagem',
+          mimeType: asset.mimeType,
         });
       }
     } catch (erro) {
@@ -165,6 +180,8 @@ export default function Receitas({ documentos: documentosCompartilhados, onAlter
       uri: url,
       nome: file.name,
       tipo: ehPdf ? 'pdf' : 'imagem',
+      file,
+      mimeType: file.type,
     });
   }
 
@@ -180,7 +197,7 @@ export default function Receitas({ documentos: documentosCompartilhados, onAlter
     setNovoArquivo(null);
   }
 
-  function salvarDocumento() {
+  async function salvarDocumento() {
     if (!novoTitulo.trim()) return;
 
     const badgeMap = {
@@ -189,22 +206,59 @@ export default function Receitas({ documentos: documentosCompartilhados, onAlter
       Vacinas: 'VACINA',
     };
 
+    const dataFormatada = novaData.length === 10 ? novaData : '03/12/2026';
+    const validadeTexto =
+      novaValidade.trim() ||
+      (novaCategoria === 'Exames'
+        ? 'Resultado Liberado'
+        : 'Documento Digitalizado');
+    const detalhesTexto =
+      novosDetalhes.trim() || 'Documento anexado pelo paciente.';
+
+    if (getToken()) {
+      try {
+        const criado = await api.documentos.criar(
+          {
+            tipo: CATEGORIA_PARA_TIPO[novaCategoria] || 'receita',
+            titulo: novoTitulo.trim(),
+            descricao: detalhesTexto,
+            medico: novoEmissor.trim() || 'Médico / Unidade de Saúde',
+            data_emissao: formatarDataIso(dataFormatada),
+            data_validade: formatarDataIso(novaValidade.trim()),
+          },
+          novoArquivo
+        );
+
+        const itemCriado = {
+          ...mapearDocumento(criado),
+          validade: validadeTexto,
+          destaqueAlerta: novoAlerta,
+          arquivoUri: criado.arquivo_url || novoArquivo?.uri || null,
+          arquivoNome: criado.arquivo_nome || novoArquivo?.nome || null,
+          arquivoTipo:
+            (criado.arquivo_url ? (criado.arquivo_nome?.toLowerCase().endsWith('.pdf') ? 'pdf' : 'imagem') : null) ||
+            novoArquivo?.tipo ||
+            null,
+        };
+
+        alterarDocumentos([itemCriado, ...documentos]);
+        fecharModalAdicionar();
+      } catch (erro) {
+        console.error('Erro ao salvar documento:', erro);
+      }
+      return;
+    }
+
     const novoItem = {
       id: Date.now(),
       categoria: novaCategoria,
       badge: badgeMap[novaCategoria] || 'RECEITA',
-      data: novaData.length === 10 ? novaData : '03/12/2026',
+      data: dataFormatada,
       titulo: novoTitulo.trim(),
       emissor: novoEmissor.trim() || 'Médico / Unidade de Saúde',
-      validade:
-        novaValidade.trim() ||
-        (novaCategoria === 'Exames'
-          ? 'Resultado Liberado'
-          : 'Documento Digitalizado'),
+      validade: validadeTexto,
       destaqueAlerta: novoAlerta,
-      detalhesPrescricao:
-        novosDetalhes.trim() ||
-        'Documento anexado pelo paciente.',
+      detalhesPrescricao: detalhesTexto,
       arquivoUri: novoArquivo?.uri || null,
       arquivoNome: novoArquivo?.nome || null,
       arquivoTipo: novoArquivo?.tipo || null,
@@ -214,7 +268,17 @@ export default function Receitas({ documentos: documentosCompartilhados, onAlter
     fecharModalAdicionar();
   }
 
-  function removerDocumento(id) {
+  async function removerDocumento(id) {
+    if (getToken()) {
+      try {
+        await api.documentos.excluir(id);
+        alterarDocumentos(documentos.filter((item) => item.id !== id));
+      } catch (erro) {
+        console.error('Erro ao remover documento:', erro);
+      }
+      return;
+    }
+
     alterarDocumentos(documentos.filter((item) => item.id !== id));
   }
 
@@ -233,7 +297,10 @@ export default function Receitas({ documentos: documentosCompartilhados, onAlter
       : documentos.filter((doc) => doc.categoria === filtroAtivo);
 
   return (
-    <ScrollView contentContainerStyle={styles.conteudo}>
+    <ScrollView
+      contentContainerStyle={styles.conteudo}
+      keyboardShouldPersistTaps="always"
+    >
       {/* CABEÇALHO RECEITAS & EXAMES */}
       <View style={[styles.topoCard, isDesktop && styles.topoCardDesktop]}>
         <View style={{ flex: 1 }}>
@@ -241,7 +308,6 @@ export default function Receitas({ documentos: documentosCompartilhados, onAlter
           <Text style={styles.subtitulo}>
             Histórico unificado, validade de prescrições e impressão em PDF.
           </Text>
->>>>>>> a47998662436d528963949c1a5b0d6e1e2fb586e
         </View>
 
         <TouchableOpacity
@@ -387,7 +453,10 @@ export default function Receitas({ documentos: documentosCompartilhados, onAlter
         onRequestClose={fecharModalAdicionar}
       >
         <View style={styles.modalFundo}>
-          <ScrollView contentContainerStyle={styles.modalScrollCenter}>
+          <ScrollView
+            contentContainerStyle={styles.modalScrollCenter}
+            keyboardShouldPersistTaps="always"
+          >
             <View style={styles.modalBox}>
               <View style={styles.modalHeader}>
                 <Text style={styles.modalTitulo}>Adicionar Documento</Text>

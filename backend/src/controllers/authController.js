@@ -31,9 +31,15 @@ const registrar = async (requisicao, resposta, proximo) => {
     });
 
     if (erroAuth) {
+      const msgLower = String(erroAuth.message || '').toLowerCase();
+      const mensagemAmigavel =
+        msgLower.includes('already') || msgLower.includes('registered')
+          ? 'Já existe uma conta cadastrada com este e-mail.'
+          : erroAuth.message;
+
       return resposta.status(400).json({
         success: false,
-        message: erroAuth.message,
+        message: mensagemAmigavel,
         data: null,
         error: erroAuth.message,
       });
@@ -53,10 +59,26 @@ const registrar = async (requisicao, resposta, proximo) => {
       complemento: complemento || null,
       bairro: bairro || null,
       cidade: cidade || null,
-      estado: estado || null,
+      estado: estado ? String(estado).trim().slice(0, 2).toUpperCase() : null,
     };
 
-    const perfil = await perfilModel.criar(dadosPerfil);
+    let perfil;
+    try {
+      perfil = await perfilModel.criar(dadosPerfil);
+    } catch (erroPerfil) {
+      await clienteSupabase.auth.admin.deleteUser(idUsuario).catch(() => {});
+      const ehDuplicado =
+        erroPerfil?.code === '23505' ||
+        String(erroPerfil?.message || '').toLowerCase().includes('duplicate');
+      return resposta.status(400).json({
+        success: false,
+        message: ehDuplicado
+          ? 'Já existe uma conta cadastrada com este CPF.'
+          : erroPerfil?.message || 'Erro ao salvar perfil do paciente.',
+        data: null,
+        error: erroPerfil?.message || String(erroPerfil),
+      });
+    }
 
     const clienteAnonimo = obterClienteAnonimo();
     const { data: dadosSessao, error: erroLogin } = await clienteAnonimo.auth.signInWithPassword({
@@ -108,10 +130,17 @@ const entrar = async (requisicao, resposta, proximo) => {
     if (erro) {
       return resposta.status(401).json({
         success: false,
-        message: 'Credenciais inválidas.',
+        message: 'E-mail ou senha inválidos.',
         data: null,
         error: erro.message,
       });
+    }
+
+    let perfil = null;
+    try {
+      perfil = await perfilModel.buscarPorIdUsuario(dados.user.id);
+    } catch {
+      perfil = null;
     }
 
     return resposta.status(200).json({
@@ -121,6 +150,7 @@ const entrar = async (requisicao, resposta, proximo) => {
         user: dados.user,
         session: dados.session,
         access_token: dados.session?.access_token,
+        perfil,
       },
       error: null,
     });
