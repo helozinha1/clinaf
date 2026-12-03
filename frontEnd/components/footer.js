@@ -1,8 +1,14 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 const ABAS = [
-  { id: 'PaginaInicial', label: 'Início', icon: 'home-outline', iconAtivo: 'home' },
+  { id: 'inicio', label: 'Início', icon: 'home-outline', iconAtivo: 'home' },
   { id: 'Consultas', label: 'Consultas', icon: 'calendar-outline', iconAtivo: 'calendar' },
   { id: 'Estoque', label: 'Estoque', icon: 'medkit-outline', iconAtivo: 'medkit' },
   { id: 'Receitas', label: 'Receitas', icon: 'document-text-outline', iconAtivo: 'document-text' },
@@ -10,24 +16,37 @@ const ABAS = [
 ];
 
 export default function Footer({ abaAtiva, onMudarAba }) {
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 768;
+
   return (
-    <View style={styles.tabBar}>
+    <View style={[styles.tabBar, isDesktop && styles.tabBarDesktop]}>
       {ABAS.map((item) => {
         const ativa = abaAtiva === item.id;
-        const corItem = ativa ? '#0F766E' : '#64748B';
+        const corItem = ativa ? '#1E467A' : '#64748B';
 
         return (
           <Pressable
             key={item.id}
             onPress={() => onMudarAba(item.id)}
-            style={[styles.tabItem, ativa && styles.tabItemAtiva]}
+            style={[
+              styles.tabItem,
+              isDesktop && styles.tabItemDesktop,
+              ativa && styles.tabItemAtiva,
+            ]}
           >
             <Ionicons
               name={ativa ? item.iconAtivo : item.icon}
-              size={23}
+              size={22}
               color={corItem}
             />
-            <Text style={[styles.tabLabel, ativa && styles.tabLabelAtiva]}>
+            <Text
+              style={[
+                styles.tabLabel,
+                isDesktop && styles.tabLabelDesktop,
+                ativa && styles.tabLabelAtiva,
+              ]}
+            >
               {item.label}
             </Text>
           </Pressable>
@@ -48,16 +67,36 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
+  tabBarDesktop: {
+    width: '100%',
+    flexDirection: 'column',
+    justifyContent: 'flex-start',
+    alignItems: 'stretch',
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 6,
+  },
   tabItem: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: 12,
     marginHorizontal: 2,
   },
+  tabItemDesktop: {
+    flex: 0,
+    flexDirection: 'row',
+    justifyContent: 'flex-start',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginHorizontal: 0,
+    gap: 12,
+  },
   tabItemAtiva: {
-    backgroundColor: '#E6F4F1',
+    backgroundColor: '#EFF6FF',
   },
   tabLabel: {
     fontSize: 12,
@@ -65,8 +104,12 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontWeight: '500',
   },
+  tabLabelDesktop: {
+    marginTop: 0,
+    fontSize: 14,
+  },
   tabLabelAtiva: {
-    color: '#0F766E',
+    color: '#1E467A',
     fontWeight: '700',
   },
 });

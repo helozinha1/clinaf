@@ -70,8 +70,8 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
     setAbaAtiva(novaAba);
   }
 
-  async function handleBuscarCep() {
-    const cepLimpo = cep.replace(/\D/g, '');
+  async function handleBuscarCep(cepInformado = cep) {
+    const cepLimpo = cepInformado.replace(/\D/g, '');
 
     if (cepLimpo.length !== 8) {
       setErro('Digite um CEP válido com 8 dígitos.');
@@ -84,17 +84,18 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
     try {
       if (onBuscarCep) {
         const dados = await onBuscarCep(cepLimpo);
-        if (dados) {
-          setRua(dados.rua || '');
-          setBairro(dados.bairro || '');
-          setCidade(dados.cidade || '');
-          setUf((dados.uf || '').replace(/[^a-zA-Z]/g, '').toUpperCase());
+        if (!dados) {
+          throw new Error('CEP não encontrado');
         }
+        setRua(dados.rua || '');
+        setBairro(dados.bairro || '');
+        setCidade(dados.cidade || '');
+        setUf((dados.uf || '').replace(/[^a-zA-Z]/g, '').toUpperCase());
         return;
       }
 
       const response = await fetch(
-        `https://brasilapi.com.br/api/cep/v2/${cepLimpo}`
+        `https://viacep.com.br/ws/${cepLimpo}/json/`
       );
 
       if (!response.ok) {
@@ -103,12 +104,20 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
 
       const dados = await response.json();
 
-      setRua(dados.street || '');
-      setBairro(dados.neighborhood || '');
-      setCidade(dados.city || '');
-      setUf((dados.state || '').replace(/[^a-zA-Z]/g, '').toUpperCase());
+      if (dados.erro) {
+        throw new Error('CEP não encontrado');
+      }
+
+      setRua(dados.logradouro || '');
+      setBairro(dados.bairro || '');
+      setCidade(dados.localidade || '');
+      setUf((dados.uf || '').replace(/[^a-zA-Z]/g, '').toUpperCase());
     } catch (error) {
-      setErro('Não foi possível encontrar o CEP informado.');
+      setErro(
+        error.message === 'CEP não encontrado'
+          ? 'CEP não encontrado. Confira os 8 dígitos.'
+          : 'Falha ao consultar o CEP. Verifique a conexão e tente novamente.'
+      );
     } finally {
       setBuscandoCep(false);
     }
@@ -415,7 +424,15 @@ export default function Login({ onEntrar, onCadastrar, onBuscarCep, onEntrarVisi
                         <Text style={styles.label}>CEP *</Text>
                         <TextInput
                           value={cep}
-                          onChangeText={(texto) => setCep(formatarCep(texto))}
+                          onChangeText={(texto) => {
+                            const cepFormatado = formatarCep(texto);
+                            setCep(cepFormatado);
+
+                            const numeros = cepFormatado.replace(/\D/g, '');
+                            if (numeros.length === 8) {
+                              handleBuscarCep(numeros);
+                            }
+                          }}
                           placeholder="00000-000"
                           autoCapitalize="none"
                           keyboardType="numeric"

@@ -1,11 +1,15 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
-  SafeAreaView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import * as NavigationBar from 'expo-navigation-bar';
 import Consultas from './Consultas';
 import Perfil from './Perfil';
 import Navbar from '../components/Navbar';
@@ -15,49 +19,286 @@ import Estoque from './Estoque';
 
 export default function PaginaInicial({ usuario, onSair }) {
   const [aba, setAba] = useState('inicio');
+  const { width } = useWindowDimensions();
+  const isDesktop = width >= 768;
+
+  const [remedios, setRemedios] = useState([
+    {
+      id: 1,
+      hora: '08:00',
+      nome: 'Losartana Potássica 50mg',
+      instrucao: '1 comprimido em jejum',
+      restam: 18,
+      tomado: false,
+    },
+    {
+      id: 2,
+      hora: '12:00',
+      nome: 'Vitamina D3 2.000 UI',
+      instrucao: '1 cápsula junto ao almoço',
+      restam: 24,
+      tomado: true,
+    },
+    {
+      id: 3,
+      hora: '20:00',
+      nome: 'Sinvastatina 20mg',
+      instrucao: '1 comprimido após o jantar',
+      restam: 3,
+      tomado: false,
+    },
+  ]);
+
+  const nomePaciente = usuario?.nome || 'João Batista da Silva';
+
+  function obterIniciais(nomeCompleto) {
+    if (!nomeCompleto) return 'PA';
+    const partes = nomeCompleto.trim().split(/\s+/);
+    if (partes.length === 1) return partes[0][0].toUpperCase();
+    return (partes[0][0] + partes[1][0]).toUpperCase();
+  }
+
+  function obterCep() {
+    const cepBruto = usuario?.cep || usuario?.endereco?.cep || '13270-000';
+    const apenasNumeros = String(cepBruto).replace(/\D/g, '');
+    if (apenasNumeros.length === 8) {
+      return `${apenasNumeros.slice(0, 5)}-${apenasNumeros.slice(5)}`;
+    }
+    return cepBruto;
+  }
+
+  useEffect(() => {
+    async function esconderBarra() {
+      if (Platform.OS === 'android') {
+        try {
+          if (NavigationBar?.setVisibilityAsync) {
+            await NavigationBar.setVisibilityAsync('hidden');
+          }
+          if (NavigationBar?.setBehaviorAsync) {
+            await NavigationBar.setBehaviorAsync('overlay-swipe');
+          }
+        } catch (e) {
+          console.log('Aviso NavigationBar:', e);
+        }
+      }
+    }
+    esconderBarra();
+  }, []);
+
+  function confirmarDose(id) {
+    setRemedios((listaAtual) =>
+      listaAtual.map((item) => {
+        if (item.id === id && !item.tomado && item.restam > 0) {
+          return {
+            ...item,
+            tomado: true,
+            restam: item.restam - 1,
+          };
+        }
+        return item;
+      })
+    );
+  }
+
+  const itensAcabando = remedios.filter(
+    (r) => r.restam > 0 && r.restam < 10
+  ).length;
+  const itensZerados = remedios.filter((r) => r.restam === 0).length;
+  const temZerados = itensZerados > 0;
+
+  function renderCabecalhoPaciente() {
+    return (
+      <View style={styles.boasVindas}>
+        <View style={styles.avatar}>
+          <Text style={styles.iniciais}>{obterIniciais(nomePaciente)}</Text>
+        </View>
+        <View style={styles.infoUsuario}>
+          <View style={styles.linhaTags}>
+            <Text style={styles.miniTitulo}>PACIENTE</Text>
+            <Text style={styles.cepTexto}>CEP {obterCep()}</Text>
+          </View>
+          <Text style={styles.titulo}>{nomePaciente}</Text>
+        </View>
+        {isDesktop && onSair && (
+          <TouchableOpacity style={styles.botaoSair} onPress={onSair}>
+            <Text style={styles.textoBotaoSair}>Sair da Conta</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  }
 
   function inicio() {
     return (
-      <ScrollView contentContainerStyle={styles.conteudo}>
-        <View style={styles.boasVindas}>
-          <Text style={styles.iniciais}>JB</Text>
-          <Text style={styles.miniTitulo}>PACIENTE</Text>
-          <Text style={styles.titulo}>Olá, {usuario?.nome || 'Profissional'}</Text>
+      <View>
+        <View style={[styles.topoGrid, isDesktop && styles.topoGridDesktop]}>
+          <View
+            style={[
+              styles.fichaEmergencia,
+              isDesktop && styles.fichaEmergenciaDesktop,
+            ]}
+          >
+            <View style={styles.fichaHeader}>
+              <Text style={styles.fichaTitulo}>
+                FICHA CLÍNICA DE EMERGÊNCIA
+              </Text>
+              <View style={styles.badgeSangue}>
+                <Text style={styles.textoSangue}>Tipo O+</Text>
+              </View>
+            </View>
+
+            <View
+              style={[styles.fichaGrid, isDesktop && styles.fichaGridDesktop]}
+            >
+              <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
+                <Text style={styles.fichaLabel}>ALERGIAS</Text>
+                <Text style={styles.fichaValor}>
+                  Dipirona Sódica, Penicilina, Poeira / Ácaros
+                </Text>
+              </View>
+
+              <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
+                <Text style={styles.fichaLabel}>CONTATO FAMILIAR</Text>
+                <Text style={styles.fichaValor}>Maria (19) 99812-4410</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={styles.botaoFicha}
+              onPress={() => setAba('perfil')}
+            >
+              <Text style={styles.textoBotaoFicha}>
+                Ver Carteirinha do SUS, Vacinas e Documentos →
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={[styles.cards, isDesktop && styles.cardsDesktop]}>
+            <TouchableOpacity
+              style={[
+                styles.card,
+                temZerados ? styles.cardZerado : styles.cardAlerta,
+              ]}
+              onPress={() => setAba('Estoque')}
+            >
+              <Text
+                style={
+                  temZerados ? styles.cardTagZerado : styles.cardTagAlerta
+                }
+              >
+                ALERTA DE ESTOQUE
+              </Text>
+              <Text style={styles.cardValor}>
+                {temZerados
+                  ? `${itensZerados} remédio(s) acabou`
+                  : `${itensAcabando} remédio(s) acabando`}
+              </Text>
+              <Text
+                style={
+                  temZerados ? styles.cardLinkZerado : styles.cardLinkAlerta
+                }
+              >
+                Clique para repor comprimidos →
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.card, styles.cardConsulta]}
+              onPress={() => setAba('Consultas')}
+            >
+              <Text style={styles.cardTagConsulta}>PRÓXIMA CONSULTA</Text>
+              <Text style={styles.cardValor}>Cardiologia • 02/12</Text>
+              <Text style={styles.cardLinkConsulta}>
+                Ver detalhes ou agendar pelo CEP →
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
-        <View style={styles.cards}>
-          <View style={[styles.card, styles.cardAzul]}>
-            <Text style={styles.cardValor}>8</Text>
-            <Text style={styles.cardTitulo}>Consultas hoje</Text>
-          </View>
-          <View style={[styles.card, styles.cardVerde]}>
-            <Text style={styles.cardValor}>3</Text>
-            <Text style={styles.cardTitulo}>Novos pacientes</Text>
-          </View>
-          <View style={[styles.card, styles.cardLaranja]}>
-            <Text style={styles.cardValor}>12</Text>
-            <Text style={styles.cardTitulo}>Itens em alerta</Text>
-          </View>
+        <View
+          style={[styles.secaoHeader, isDesktop && styles.secaoHeaderDesktop]}
+        >
+          <Text style={styles.secaoTitulo}>Remédios de Hoje</Text>
+          <Text style={styles.secaoSubtitulo}>
+            Ao confirmar, desconta 1 comprimido do estoque
+          </Text>
         </View>
 
-        <Text style={styles.secaoTitulo}>Próximas consultas</Text>
-        {[
-          ['09:00', 'Maria Silva', 'Retorno'],
-          ['10:30', 'João Santos', 'Avaliação'],
-          ['14:00', 'Carla Souza', 'Consulta'],
-        ].map(([hora, paciente, tipo]) => (
-          <View style={styles.itemLista} key={`${hora}-${paciente}`}>
-            <View style={styles.horaBox}>
-              <Text style={styles.hora}>{hora}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.paciente}>{paciente}</Text>
-              <Text style={styles.tipo}>{tipo}</Text>
-            </View>
-            <Text style={styles.seta}>›</Text>
-          </View>
-        ))}
-      </ScrollView>
+        <View style={[styles.listaRemedios, isDesktop && styles.remediosGrid]}>
+          {remedios.map((remedio) => {
+            const acabou = remedio.restam === 0;
+            const acabando = remedio.restam > 0 && remedio.restam < 10;
+
+            return (
+              <View
+                key={remedio.id}
+                style={[
+                  styles.cardRemedio,
+                  isDesktop && styles.cardRemedioDesktop,
+                  acabando && styles.cardRemedioAcabando,
+                  acabou && styles.cardRemedioAcabou,
+                  remedio.tomado && styles.cardRemedioTomado,
+                ]}
+              >
+                <View style={styles.remedioTopo}>
+                  <View style={styles.horaBadge}>
+                    <Text style={styles.horaTexto}>{remedio.hora}</Text>
+                  </View>
+
+                  <View style={styles.statusGrupo}>
+                    {acabou && (
+                      <View style={styles.badgeAcabou}>
+                        <Text style={styles.badgeAcabouTexto}>ACABOU</Text>
+                      </View>
+                    )}
+                    {acabando && (
+                      <View style={styles.badgeAcabando}>
+                        <Text style={styles.badgeAcabandoTexto}>ACABANDO</Text>
+                      </View>
+                    )}
+                    <Text
+                      style={[
+                        styles.restamTexto,
+                        acabando && styles.restamAmarelo,
+                        acabou && styles.restamVermelho,
+                      ]}
+                    >
+                      {acabou ? 'Acabou (0)' : `Restam ${remedio.restam}`}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text style={styles.remedioNome}>{remedio.nome}</Text>
+                <Text style={styles.remedioInstrucao}>{remedio.instrucao}</Text>
+
+                <TouchableOpacity
+                  style={[
+                    styles.botaoTomei,
+                    remedio.tomado && styles.botaoConfirmado,
+                    acabou && !remedio.tomado && styles.botaoSemEstoque,
+                  ]}
+                  onPress={() => confirmarDose(remedio.id)}
+                  disabled={remedio.tomado || acabou}
+                >
+                  <Text
+                    style={[
+                      styles.textoBotaoTomei,
+                      remedio.tomado && styles.textoBotaoConfirmado,
+                      acabou && !remedio.tomado && styles.textoBotaoSemEstoque,
+                    ]}
+                  >
+                    {remedio.tomado
+                      ? '✓ Dose Confirmada Hoje'
+                      : acabou
+                      ? 'Sem estoque (Repor)'
+                      : '✓ Tomei Agora'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            );
+          })}
+        </View>
+      </View>
     );
   }
 
@@ -68,13 +309,38 @@ export default function PaginaInicial({ usuario, onSair }) {
   if (aba === 'perfil') conteudo = <Perfil usuario={usuario} onSair={onSair} />;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Navbar />
+    <SafeAreaProvider>
+      <SafeAreaView style={styles.container}>
+        <Navbar />
 
-      <View style={styles.corpo}>{conteudo}</View>
-
-      <Footer abaAtiva={aba} onMudarAba={setAba} />
-    </SafeAreaView>
+        {isDesktop ? (
+          <View style={styles.corpoDesktop}>
+            <View style={styles.sidebarDesktop}>
+              <Footer abaAtiva={aba} onMudarAba={setAba} />
+            </View>
+            <ScrollView
+              style={styles.scrollDesktop}
+              contentContainerStyle={styles.scrollDesktopContent}
+            >
+              <View style={styles.wrapperDesktop}>
+                <View style={styles.conteudoPrincipalDesktop}>
+                  {renderCabecalhoPaciente()}
+                  {conteudo}
+                </View>
+              </View>
+            </ScrollView>
+          </View>
+        ) : (
+          <>
+            <ScrollView contentContainerStyle={styles.conteudo}>
+              {aba === 'inicio' && renderCabecalhoPaciente()}
+              {conteudo}
+            </ScrollView>
+            <Footer abaAtiva={aba} onMudarAba={setAba} />
+          </>
+        )}
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
 
@@ -83,110 +349,390 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#F1F5F9',
   },
-  corpo: {
+  conteudo: {
+    padding: 16,
+    paddingBottom: 32,
+  },
+
+  corpoDesktop: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 20,
+  },
+  scrollDesktop: {
     flex: 1,
   },
-  conteudo: {
-    padding: 20,
+  scrollDesktopContent: {
+    flexGrow: 1,
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+    alignItems: 'center',
   },
+  wrapperDesktop: {
+    width: '100%',
+    maxWidth: 1120,
+  },
+  sidebarDesktop: {
+    width: 240,
+    flexShrink: 0,
+  },
+  conteudoPrincipalDesktop: {
+    flex: 1,
+  },
+
   boasVindas: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
-    padding: 20,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
     elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+  },
+  avatar: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: '#13294B',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  iniciais: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  infoUsuario: {
+    flex: 1,
+  },
+  linhaTags: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
   },
   miniTitulo: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#EBF3FE',
-    color: '#1E467A',
-    fontSize: 12,
-    fontWeight: '700',
-    paddingVertical: 5,
-    paddingHorizontal: 12,
-    borderRadius: 20,
+    backgroundColor: '#DBEAFE',
+    color: '#1E40AF',
+    fontSize: 11,
+    fontWeight: '800',
+    paddingVertical: 3,
+    paddingHorizontal: 10,
+    borderRadius: 12,
     overflow: 'hidden',
-    marginBottom: 8,
   },
-  titulo: {
-    color: '#0F172A',
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  cards: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  card: {
-    flex: 1,
-    minHeight: 110,
-    borderRadius: 14,
-    padding: 14,
-    justifyContent: 'space-between',
-  },
-  cardAzul: { backgroundColor: '#DBEAFE' },
-  cardVerde: { backgroundColor: '#DCFCE7' },
-  cardLaranja: { backgroundColor: '#FFEDD5' },
-  cardValor: {
-    color: '#0F172A',
-    fontSize: 26,
-    fontWeight: '800',
-  },
-  cardTitulo: {
-    color: '#475569',
-    marginTop: 8,
+  cepTexto: {
+    color: '#64748B',
     fontSize: 12,
     fontWeight: '600',
   },
-  secaoTitulo: {
-    color: '#1E293B',
-    fontSize: 18,
+  titulo: {
+    color: '#0F172A',
+    fontSize: 20,
     fontWeight: '800',
-    marginTop: 24,
-    marginBottom: 12,
   },
-  itemLista: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
+  botaoSair: {
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
-  horaBox: {
-    width: 58,
-    height: 58,
-    borderRadius: 12,
-    backgroundColor: '#EBF3FE',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 12,
-  },
-  hora: {
-    color: '#1E467A',
-    fontWeight: '800',
-  },
-  paciente: {
-    color: '#0F172A',
-    fontSize: 15,
+  textoBotaoSair: {
+    color: '#334155',
+    fontSize: 12,
     fontWeight: '700',
   },
-  tipo: {
+
+  topoGrid: {
+    marginTop: 14,
+    gap: 14,
+  },
+  topoGridDesktop: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+
+  fichaEmergencia: {
+    backgroundColor: '#1E467A',
+    borderRadius: 16,
+    padding: 16,
+  },
+  fichaEmergenciaDesktop: {
+    flex: 1.4,
+    justifyContent: 'space-between',
+  },
+  fichaHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  fichaTitulo: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  badgeSangue: {
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  textoSangue: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  fichaGrid: {
+    gap: 10,
+  },
+  fichaGridDesktop: {
+    flexDirection: 'row',
+  },
+  fichaBox: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 12,
+    padding: 12,
+  },
+  fichaLabel: {
+    color: '#BFDBFE',
+    fontSize: 11,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  fichaValor: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  botaoFicha: {
+    backgroundColor: 'rgba(255, 255, 255, 0.18)',
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginTop: 12,
+    alignItems: 'center',
+  },
+  textoBotaoFicha: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  cards: {
+    gap: 10,
+  },
+  cardsDesktop: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  card: {
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    justifyContent: 'center',
+  },
+  cardAlerta: {
+    backgroundColor: '#FEFCE8',
+    borderColor: '#FDE047',
+  },
+  cardTagAlerta: {
+    color: '#B45309',
+    fontSize: 11,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  cardLinkAlerta: {
+    color: '#B45309',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 6,
+  },
+  cardZerado: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#FCA5A5',
+  },
+  cardTagZerado: {
+    color: '#DC2626',
+    fontSize: 11,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  cardLinkZerado: {
+    color: '#DC2626',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 6,
+  },
+  cardConsulta: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#BFDBFE',
+  },
+  cardTagConsulta: {
+    color: '#1D4ED8',
+    fontSize: 11,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  cardLinkConsulta: {
+    color: '#2563EB',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 6,
+  },
+  cardValor: {
+    color: '#0F172A',
+    fontSize: 17,
+    fontWeight: '800',
+  },
+
+  secaoHeader: {
+    marginTop: 22,
+    marginBottom: 12,
+  },
+  secaoHeaderDesktop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  secaoTitulo: {
+    color: '#0F172A',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  secaoSubtitulo: {
+    color: '#64748B',
+    fontSize: 12,
+    marginTop: 2,
+  },
+
+  listaRemedios: {
+    gap: 12,
+  },
+  remediosGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  cardRemedio: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  cardRemedioDesktop: {
+    width: '48.8%',
+  },
+  cardRemedioAcabando: {
+    borderColor: '#FACC15',
+    backgroundColor: '#FEFCE8',
+  },
+  cardRemedioAcabou: {
+    borderColor: '#FCA5A5',
+    backgroundColor: '#FEF2F2',
+  },
+  cardRemedioTomado: {
+    backgroundColor: '#F0FDF4',
+    borderColor: '#86EFAC',
+  },
+  remedioTopo: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  horaBadge: {
+    backgroundColor: '#E0E7FF',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  horaTexto: {
+    color: '#1E40AF',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  statusGrupo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  badgeAcabando: {
+    backgroundColor: '#FEF08A',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  badgeAcabandoTexto: {
+    color: '#A16207',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  badgeAcabou: {
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  badgeAcabouTexto: {
+    color: '#DC2626',
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  restamTexto: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  restamAmarelo: {
+    color: '#B45309',
+  },
+  restamVermelho: {
+    color: '#DC2626',
+  },
+  remedioNome: {
+    color: '#0F172A',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  remedioInstrucao: {
     color: '#64748B',
     fontSize: 13,
     marginTop: 2,
+    marginBottom: 14,
   },
-  seta: {
-    color: '#94A3B8',
-    fontSize: 26,
-    paddingHorizontal: 4,
+  botaoTomei: {
+    backgroundColor: '#15803D',
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  botaoConfirmado: {
+    backgroundColor: '#DCFCE7',
+  },
+  botaoSemEstoque: {
+    backgroundColor: '#FEE2E2',
+  },
+  textoBotaoTomei: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  textoBotaoConfirmado: {
+    color: '#166534',
+  },
+  textoBotaoSemEstoque: {
+    color: '#DC2626',
   },
 });

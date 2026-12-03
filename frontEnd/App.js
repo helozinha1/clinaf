@@ -42,6 +42,7 @@ export default function App() {
       nome: dados.nome.trim(),
       email: dados.email.trim(),
       senha: dados.senha,
+      cep: dados.cep,
     };
 
     setUsuarios((atual) => [...atual, novoUsuario]);
