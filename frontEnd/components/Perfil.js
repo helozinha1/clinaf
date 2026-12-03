@@ -1,96 +1,104 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
+  Image,
+  Linking,
   Modal,
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
+import Text, { TextInput } from './AccessibleText';
+
+const apiDoenças = 'https://clinicaltables.nlm.nih.gov/api/conditions/v3/search';
+const apiAlergias =
+  'https://static.openfoodfacts.org/data/taxonomies/allergens.json';
+const apiTraducao = 'https://api.mymemory.translated.net/get';
+
+const TIPOS_SANGUINEOS = [
+  'A+',
+  'A-',
+  'B+',
+  'B-',
+  'AB+',
+  'AB-',
+  'O+',
+  'O-',
+  'Não sei',
+];
+
+const cacheTraducao = {};
+
+async function traduzirTexto(texto, de, para) {
+  const limpo = (texto || '').trim();
+  if (!limpo) return '';
+
+  const chave = `${de}|${para}|${limpo.toLowerCase()}`;
+  if (cacheTraducao[chave]) return cacheTraducao[chave];
+
+  try {
+    const url = `${apiTraducao}?q=${encodeURIComponent(limpo)}&langpair=${de}|${para}`;
+    const res = await fetch(url);
+    const json = await res.json();
+    const traduzido = json?.responseData?.translatedText;
+
+    if (
+      traduzido &&
+      !traduzido.toUpperCase().includes('MYMEMORY WARNING') &&
+      !traduzido.toUpperCase().includes('INVALID LANGUAGE PAIR')
+    ) {
+      const formatado =
+        traduzido.charAt(0).toUpperCase() + traduzido.slice(1);
+      cacheTraducao[chave] = formatado;
+      return formatado;
+    }
+  } catch (e) {
+    // Fallback para o termo original em caso de falha de rede
+  }
+
+  return limpo;
+}
 
 export default function Perfil({ usuario, onSair }) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
- 
   const [dadosSaude, setDadosSaude] = useState({
-    cns: usuario?.cns || '704 0089 4512 9034',
-    nascimento: usuario?.nascimento || '14/03/1956',
-    sangue: usuario?.sangue || 'O+',
-    cpf: usuario?.cpf || '184.592.310-08',
-    rg: usuario?.rg || '19.482.771-4 SSP/SP',
-    emergencia: usuario?.emergencia || 'Maria (19) 99812-4410',
+    cns: usuario?.cns || '',
+    nascimento: usuario?.nascimento || '',
+    sangue: usuario?.sangue || 'Não sei',
+    cpf: usuario?.cpf || '',
+    rg: usuario?.rg || '',
+    emergenciaNome: usuario?.emergenciaNome || '',
+    emergenciaTelefone: usuario?.emergenciaTelefone || '',
+    emergencia: usuario?.emergencia || '',
   });
 
-  const nomeTitular = (usuario?.nome || 'JOÃO BATISTA DA SILVA').toUpperCase();
+  const nomeTitular = (usuario?.nome || '').toUpperCase();
 
-
-  const [doencas, setDoencas] = useState([
-    'Hipertensão Arterial Controlada',
-    'Colesterol Alto (Dislipidemia)',
-    'Rinite Alérgica',
-    'Asma Brônquica',
-  ]);
+  // Doenças + API
+  const [doencas, setDoencas] = useState([]);
   const [novaDoenca, setNovaDoenca] = useState('');
+  const [sugestoesDoencasApi, setSugestoesDoencasApi] = useState([]);
+  const [buscandoDoencas, setBuscandoDoencas] = useState(false);
 
-  
-  const [alergias, setAlergias] = useState([
-    'Rinite Alérgica',
-    'Asma Brônquica',
-  ]);
+  // Alergias + API
+  const [alergias, setAlergias] = useState([]);
   const [novaAlergia, setNovaAlergia] = useState('');
   const [erroAlergia, setErroAlergia] = useState('');
+  const [listaAlergiasApi, setListaAlergiasApi] = useState([]);
+  const [carregandoAlergiasApi, setCarregandoAlergiasApi] = useState(false);
 
-
-  const [vacinas, setVacinas] = useState([
-    {
-      id: 1,
-      nome: 'Influenza (Gripe) Tetravalente',
-      detalhe: 'Dose Anual 2026 • UBS Central Valinhos',
-      data: '15/04/2026',
-    },
-    {
-      id: 2,
-      nome: 'COVID-19 Bivalente',
-      detalhe: 'Reforço Anual • Posto de Saúde Vila Santana',
-      data: '10/06/2026',
-    },
-    {
-      id: 3,
-      nome: 'Pneumocócica 23-Valente',
-      detalhe: 'Dose Única • Centro de Especialidades',
-      data: '22/08/2025',
-    },
-  ]);
-
-
-  const [documentos, setDocumentos] = useState([
-    {
-      id: 1,
-      titulo: 'Cartão Nacional de Saúde (SUS)',
-      numero: '704 0089 4512 9034',
-      status: 'Validado',
-    },
-    {
-      id: 2,
-      titulo: 'RG — Cédula de Identidade',
-      numero: '19.482.771-4 SSP/SP',
-      status: 'Digitalizado',
-    },
-    {
-      id: 3,
-      titulo: 'CPF — Cadastro de Pessoa Física',
-      numero: '184.592.310-08',
-      status: 'Digitalizado',
-    },
-  ]);
+  const [vacinas, setVacinas] = useState([]);
+  const [documentos, setDocumentos] = useState([]);
 
   const [modalEditar, setModalEditar] = useState(false);
   const [formDados, setFormDados] = useState(dadosSaude);
+  const [erroForm, setErroForm] = useState('');
 
   const [modalVacina, setModalVacina] = useState(false);
   const [vacinaNome, setVacinaNome] = useState('');
@@ -100,16 +108,231 @@ export default function Perfil({ usuario, onSair }) {
   const [modalDoc, setModalDoc] = useState(false);
   const [docTitulo, setDocTitulo] = useState('');
   const [docNumero, setDocNumero] = useState('');
+  const [docArquivo, setDocArquivo] = useState(null);
+  const [docEditando, setDocEditando] = useState(null);
+  const inputArquivoWebRef = useRef(null);
 
+  const [docVisualizando, setDocVisualizando] = useState(null);
   const [copiado, setCopiado] = useState(false);
 
+  // Carrega taxonomia de alergias da Open Food Facts e traduz o que estiver apenas em inglês
+  useEffect(() => {
+    let ativo = true;
+
+    async function carregarAlergias() {
+      setCarregandoAlergiasApi(true);
+      try {
+        const res = await fetch(apiAlergias);
+        const json = await res.json();
+        if (!ativo || !json) return;
+
+        const itens = Object.values(json);
+        const traduzidos = await Promise.all(
+          itens.map(async (item) => {
+            const emPortugues = item?.name?.['pt-BR'] || item?.name?.pt;
+            if (emPortugues) {
+              return (
+                emPortugues.charAt(0).toUpperCase() + emPortugues.slice(1)
+              );
+            }
+            const emIngles = item?.name?.en || '';
+            if (!emIngles) return '';
+            return await traduzirTexto(emIngles, 'en', 'pt-BR');
+          })
+        );
+
+        if (!ativo) return;
+
+        const unicos = Array.from(new Set(traduzidos.filter(Boolean))).sort(
+          (a, b) => a.localeCompare(b, 'pt-BR')
+        );
+        setListaAlergiasApi(unicos);
+      } catch (e) {
+        if (ativo) setListaAlergiasApi([]);
+      } finally {
+        if (ativo) setCarregandoAlergiasApi(false);
+      }
+    }
+
+    carregarAlergias();
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  // Traduz busca (pt-BR -> en), consulta Clinical Tables e traduz resultados (en -> pt-BR)
+  useEffect(() => {
+    const termo = novaDoenca.trim();
+    if (termo.length < 2) {
+      setSugestoesDoencasApi([]);
+      setBuscandoDoencas(false);
+      return;
+    }
+
+    let ativo = true;
+    setBuscandoDoencas(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const termoIngles = await traduzirTexto(termo, 'pt-BR', 'en');
+        if (!ativo) return;
+
+        const url = `${apiDoenças}?terms=${encodeURIComponent(termoIngles)}&maxList=6`;
+        const res = await fetch(url);
+        const json = await res.json();
+
+        const listaIngles = Array.isArray(json?.[3])
+          ? json[3]
+              .map((item) => (Array.isArray(item) ? item[0] : item))
+              .filter(Boolean)
+          : [];
+
+        const listaPortugues = await Promise.all(
+          listaIngles.map((nomeEn) => traduzirTexto(nomeEn, 'en', 'pt-BR'))
+        );
+
+        if (ativo) {
+          const unicosPt = Array.from(new Set(listaPortugues)).filter(
+            (nome) =>
+              nome &&
+              !doencas.some((d) => d.toLowerCase() === nome.toLowerCase())
+          );
+          setSugestoesDoencasApi(unicosPt);
+        }
+      } catch (e) {
+        if (ativo) setSugestoesDoencasApi([]);
+      } finally {
+        if (ativo) setBuscandoDoencas(false);
+      }
+    }, 450);
+
+    return () => {
+      ativo = false;
+      clearTimeout(timer);
+    };
+  }, [novaDoenca, doencas]);
+
+  // --- MÁSCARAS E VALIDAÇÕES ---
+
+  function formatarCns(texto) {
+    const num = texto.replace(/\D/g, '').slice(0, 15);
+    if (num.length <= 3) return num;
+    if (num.length <= 7) return `${num.slice(0, 3)} ${num.slice(3)}`;
+    if (num.length <= 11)
+      return `${num.slice(0, 3)} ${num.slice(3, 7)} ${num.slice(7)}`;
+    return `${num.slice(0, 3)} ${num.slice(3, 7)} ${num.slice(7, 11)} ${num.slice(11)}`;
+  }
 
   function formatarData(texto) {
-    const numeros = texto.replace(/\D/g, '').slice(0, 8);
+    let numeros = texto.replace(/\D/g, '').slice(0, 8);
+
+    if (numeros.length >= 2) {
+      const dia = parseInt(numeros.slice(0, 2), 10);
+      if (dia === 0) numeros = '01' + numeros.slice(2);
+      else if (dia > 31) numeros = '31' + numeros.slice(2);
+    }
+
+    if (numeros.length >= 4) {
+      const mes = parseInt(numeros.slice(2, 4), 10);
+      if (mes === 0) numeros = numeros.slice(0, 2) + '01' + numeros.slice(4);
+      else if (mes > 12)
+        numeros = numeros.slice(0, 2) + '12' + numeros.slice(4);
+    }
+
+    if (numeros.length === 8) {
+      const ano = parseInt(numeros.slice(4, 8), 10);
+      if (ano < 1900) numeros = numeros.slice(0, 4) + '1900';
+      else if (ano > 2026) numeros = numeros.slice(0, 4) + '2026';
+    }
+
     if (numeros.length <= 2) return numeros;
     if (numeros.length <= 4) return `${numeros.slice(0, 2)}/${numeros.slice(2)}`;
     return `${numeros.slice(0, 2)}/${numeros.slice(2, 4)}/${numeros.slice(4)}`;
   }
+
+  function formatarCpf(texto) {
+    const num = texto.replace(/\D/g, '').slice(0, 11);
+    if (num.length <= 3) return num;
+    if (num.length <= 6) return `${num.slice(0, 3)}.${num.slice(3)}`;
+    if (num.length <= 9)
+      return `${num.slice(0, 3)}.${num.slice(3, 6)}.${num.slice(6)}`;
+    return `${num.slice(0, 3)}.${num.slice(3, 6)}.${num.slice(6, 9)}-${num.slice(9)}`;
+  }
+
+  function formatarRg(texto) {
+    const limpo = texto
+      .toUpperCase()
+      .replace(/[^0-9X]/g, '')
+      .slice(0, 9);
+    if (limpo.length <= 2) return limpo;
+    if (limpo.length <= 5) return `${limpo.slice(0, 2)}.${limpo.slice(2)}`;
+    if (limpo.length <= 8)
+      return `${limpo.slice(0, 2)}.${limpo.slice(2, 5)}.${limpo.slice(5)}`;
+    return `${limpo.slice(0, 2)}.${limpo.slice(2, 5)}.${limpo.slice(5, 8)}-${limpo.slice(8)}`;
+  }
+
+  function formatarNomePessoa(texto) {
+    return texto
+      .replace(/[^A-Za-zÀ-ÖØ-öø-ÿ\s]/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .slice(0, 50);
+  }
+
+  function formatarTelefone(texto) {
+    const num = texto.replace(/\D/g, '').slice(0, 11);
+    if (num.length === 0) return '';
+    if (num.length <= 2) return `(${num}`;
+    if (num.length <= 6) return `(${num.slice(0, 2)}) ${num.slice(2)}`;
+    if (num.length <= 10)
+      return `(${num.slice(0, 2)}) ${num.slice(2, 6)}-${num.slice(6)}`;
+    return `(${num.slice(0, 2)}) ${num.slice(2, 7)}-${num.slice(7)}`;
+  }
+
+  function validarFormularioSaude() {
+    const cnsDigits = (formDados.cns || '').replace(/\D/g, '');
+    if (cnsDigits.length > 0 && cnsDigits.length !== 15) {
+      return 'O Cartão SUS (CNS) deve ter 15 dígitos.';
+    }
+
+    if (formDados.nascimento && formDados.nascimento.length !== 10) {
+      return 'Informe a data de nascimento completa (DD/MM/AAAA).';
+    }
+
+    const cpfDigits = (formDados.cpf || '').replace(/\D/g, '');
+    if (cpfDigits.length > 0 && cpfDigits.length !== 11) {
+      return 'O CPF deve ter 11 dígitos.';
+    }
+
+    const rgChars = (formDados.rg || '').replace(/[^0-9X]/gi, '');
+    if (rgChars.length > 0 && rgChars.length < 7) {
+      return 'Informe um RG válido (mínimo 7 caracteres).';
+    }
+
+    const telDigits = (formDados.emergenciaTelefone || '').replace(/\D/g, '');
+    if (telDigits.length > 0 && telDigits.length < 10) {
+      return 'O telefone de emergência deve ter DDD + 8 ou 9 dígitos.';
+    }
+
+    return '';
+  }
+
+  function salvarDadosSaude() {
+    const erro = validarFormularioSaude();
+    if (erro) {
+      setErroForm(erro);
+      return;
+    }
+
+    setErroForm('');
+    setDadosSaude({
+      ...formDados,
+      emergenciaNome: (formDados.emergenciaNome || '').trim(),
+      sangue: formDados.sangue || 'Não sei',
+    });
+    setModalEditar(false);
+  }
+
+  // --- OUTRAS FUNÇÕES ---
 
   function copiarCns() {
     if (
@@ -126,26 +349,19 @@ export default function Perfil({ usuario, onSair }) {
     }
   }
 
-  
   function adicionarAlergia(nomeSelecionado) {
     const termo = (nomeSelecionado ?? novaAlergia).trim();
     if (!termo) return;
 
-    const doencaEncontrada = doencas.find(
-      (d) => d.toLowerCase() === termo.toLowerCase()
+    const jaExiste = alergias.some(
+      (a) => a.toLowerCase() === termo.toLowerCase()
     );
-
-    if (!doencaEncontrada) {
-      setErroAlergia('Selecione uma doença existente na lista de condições.');
+    if (jaExiste) {
+      setErroAlergia('Essa alergia já está cadastrada.');
       return;
     }
 
-    if (alergias.includes(doencaEncontrada)) {
-      setErroAlergia('Essa condição já está marcada.');
-      return;
-    }
-
-    setAlergias([...alergias, doencaEncontrada]);
+    setAlergias([...alergias, termo]);
     setNovaAlergia('');
     setErroAlergia('');
   }
@@ -154,27 +370,22 @@ export default function Perfil({ usuario, onSair }) {
     setAlergias(alergias.filter((_, i) => i !== index));
   }
 
-  function adicionarDoenca() {
-    if (!novaDoenca.trim()) return;
+  function adicionarDoenca(nomeSelecionado) {
+    const termo = (nomeSelecionado ?? novaDoenca).trim();
+    if (!termo) return;
+
     const jaExiste = doencas.some(
-      (d) => d.toLowerCase() === novaDoenca.trim().toLowerCase()
+      (d) => d.toLowerCase() === termo.toLowerCase()
     );
     if (!jaExiste) {
-      setDoencas([...doencas, novaDoenca.trim()]);
+      setDoencas([...doencas, termo]);
     }
     setNovaDoenca('');
+    setSugestoesDoencasApi([]);
   }
 
   function removerDoenca(index) {
-    const removida = doencas[index];
     setDoencas(doencas.filter((_, i) => i !== index));
-   
-    setAlergias(alergias.filter((a) => a !== removida));
-  }
-
-  function salvarDadosSaude() {
-    setDadosSaude(formDados);
-    setModalEditar(false);
   }
 
   function salvarVacina() {
@@ -194,32 +405,156 @@ export default function Perfil({ usuario, onSair }) {
     setModalVacina(false);
   }
 
-  function salvarDocumento() {
-    if (!docTitulo.trim()) return;
-    setDocumentos([
-      ...documentos,
-      {
-        id: Date.now(),
-        titulo: docTitulo.trim(),
-        numero: docNumero.trim() || 'Anexado pelo paciente',
-        status: 'Digitalizado',
-      },
-    ]);
-    setDocTitulo('');
-    setDocNumero('');
-    setModalDoc(false);
+  function removerVacina(id) {
+    setVacinas(vacinas.filter((vac) => vac.id !== id));
   }
 
- 
-  const opcoesDoencasDisponiveis = doencas.filter(
-    (d) =>
-      !alergias.includes(d) &&
-      d.toLowerCase().includes(novaAlergia.trim().toLowerCase())
+  async function selecionarArquivoReceita() {
+    if (Platform.OS === 'web') {
+      if (inputArquivoWebRef.current) {
+        inputArquivoWebRef.current.click();
+      }
+      return;
+    }
+
+    try {
+      const DocumentPicker = require('expo-document-picker');
+      const resultado = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'image/*'],
+        copyToCacheDirectory: true,
+      });
+
+      if (!resultado.canceled && resultado.assets && resultado.assets.length > 0) {
+        const asset = resultado.assets[0];
+        const ehPdf =
+          asset.mimeType === 'application/pdf' ||
+          asset.name?.toLowerCase().endsWith('.pdf');
+
+        setDocArquivo({
+          uri: asset.uri,
+          nome: asset.name || 'receita_medica',
+          tipo: ehPdf ? 'pdf' : 'imagem',
+        });
+
+        if (!docTitulo.trim()) {
+          setDocTitulo('Receita Médica');
+        }
+      }
+    } catch (erro) {
+      Alert.alert(
+        'Anexar Arquivo',
+        'Para selecionar arquivos no celular, instale o pacote: npx expo install expo-document-picker'
+      );
+    }
+  }
+
+  function aoEscolherArquivoWeb(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const url = URL.createObjectURL(file);
+    const ehPdf =
+      file.type === 'application/pdf' ||
+      file.name.toLowerCase().endsWith('.pdf');
+
+    setDocArquivo({
+      uri: url,
+      nome: file.name,
+      tipo: ehPdf ? 'pdf' : 'imagem',
+    });
+
+    if (!docTitulo.trim()) {
+      setDocTitulo('Receita Médica');
+    }
+  }
+
+  function fecharModalDoc() {
+    setModalDoc(false);
+    setDocTitulo('');
+    setDocNumero('');
+    setDocArquivo(null);
+    setDocEditando(null);
+  }
+
+  function salvarDocumento() {
+    if (!docTitulo.trim() && !docArquivo) return;
+
+    const tituloFinal = docTitulo.trim() || 'Receita Médica';
+    const subtituloFinal =
+      docNumero.trim() ||
+      (docArquivo ? docArquivo.nome : 'Anexado pelo paciente');
+
+    const documentoFinal = {
+      id: docEditando?.id || Date.now(),
+      titulo: tituloFinal,
+      numero: subtituloFinal,
+      status: docArquivo
+        ? docArquivo.tipo === 'pdf'
+          ? 'PDF Anexado'
+          : 'Foto Anexada'
+        : 'Digitalizado',
+      arquivoUri: docArquivo?.uri || null,
+      arquivoNome: docArquivo?.nome || null,
+      arquivoTipo: docArquivo?.tipo || null,
+    };
+
+    if (docEditando) {
+      setDocumentos(
+        documentos.map((doc) =>
+          doc.id === docEditando.id ? documentoFinal : doc
+        )
+      );
+    } else {
+      setDocumentos([...documentos, documentoFinal]);
+    }
+
+    fecharModalDoc();
+  }
+
+  function abrirEdicaoDocumento(doc) {
+    setDocEditando(doc);
+    setDocTitulo(doc.titulo);
+    setDocNumero(doc.numero);
+    setDocArquivo(
+      doc.arquivoUri
+        ? { uri: doc.arquivoUri, nome: doc.arquivoNome, tipo: doc.arquivoTipo }
+        : null
+    );
+    setModalDoc(true);
+  }
+
+  function removerDocumento(id) {
+    setDocumentos(documentos.filter((doc) => doc.id !== id));
+  }
+
+  function abrirDocumentoAnexado(doc) {
+    if (!doc.arquivoUri) return;
+
+    if (doc.arquivoTipo === 'pdf') {
+      if (Platform.OS === 'web') {
+        window.open(doc.arquivoUri, '_blank');
+      } else {
+        Linking.openURL(doc.arquivoUri);
+      }
+    } else {
+      setDocVisualizando(doc);
+    }
+  }
+
+  const baseSugestoesAlergias = Array.from(
+    new Set([...doencas, ...listaAlergiasApi])
   );
+
+  const opcoesAlergiasDisponiveis = baseSugestoesAlergias
+    .filter(
+      (item) =>
+        !alergias.some((a) => a.toLowerCase() === item.toLowerCase()) &&
+        item.toLowerCase().includes(novaAlergia.trim().toLowerCase())
+    )
+    .slice(0, 12);
 
   return (
     <ScrollView contentContainerStyle={styles.conteudo}>
-  
       <View style={[styles.topoCard, isDesktop && styles.topoCardDesktop]}>
         <View style={{ flex: 1 }}>
           <Text style={styles.titulo}>Meu Perfil de Saúde</Text>
@@ -233,6 +568,7 @@ export default function Perfil({ usuario, onSair }) {
           style={styles.botaoEditar}
           onPress={() => {
             setFormDados(dadosSaude);
+            setErroForm('');
             setModalEditar(true);
           }}
         >
@@ -240,9 +576,7 @@ export default function Perfil({ usuario, onSair }) {
         </TouchableOpacity>
       </View>
 
-     
       <View style={[styles.gridLinha, isDesktop && styles.gridLinhaDesktop]}>
-      
         <View style={[styles.cartaoSus, isDesktop && { flex: 1.05 }]}>
           <View style={styles.susHeader}>
             <View style={styles.susLogoBox}>
@@ -282,10 +616,11 @@ export default function Perfil({ usuario, onSair }) {
               <Text style={styles.susInfoDestaque}>{dadosSaude.nascimento}</Text>
               {'   •   '}
               Sangue:{' '}
-              <Text style={styles.susInfoDestaque}>{dadosSaude.sangue}</Text>
+              <Text style={styles.susInfoDestaque}>
+                {dadosSaude.sangue || 'Não sei'}
+              </Text>
             </Text>
 
-           
             <View style={styles.barcodeBox}>
               {[2, 1, 3, 1, 2, 1, 1, 3, 2, 1, 2, 3, 1, 2].map((w, idx) => (
                 <View key={idx} style={[styles.barcodeLinha, { width: w }]} />
@@ -294,14 +629,18 @@ export default function Perfil({ usuario, onSair }) {
           </View>
         </View>
 
-        
+        {/* ALERGIAS CONHECIDAS (Traduzido para PT-BR) */}
         <View style={[styles.cardSecao, isDesktop && { flex: 1 }]}>
           <View style={styles.secaoHeader}>
             <View style={styles.tituloComPonto}>
               <View style={styles.pontoVermelho} />
               <Text style={styles.secaoTitulo}>Alergias Conhecidas</Text>
             </View>
-            <Text style={styles.secaoMeta}>Doenças existentes</Text>
+            <Text style={styles.secaoMeta}>
+              {carregandoAlergiasApi
+                ? 'Traduzindo base...'
+                : `${alergias.length} registro(s)`}
+            </Text>
           </View>
 
           <ScrollView
@@ -319,21 +658,20 @@ export default function Perfil({ usuario, onSair }) {
             ))}
           </ScrollView>
 
-         
-          {opcoesDoencasDisponiveis.length > 0 && (
+          {opcoesAlergiasDisponiveis.length > 0 && (
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               style={styles.sugestoesScroll}
               contentContainerStyle={styles.sugestoesLinha}
             >
-              {opcoesDoencasDisponiveis.map((doenca, idx) => (
+              {opcoesAlergiasDisponiveis.map((sugestao, idx) => (
                 <TouchableOpacity
                   key={idx}
                   style={styles.chipSugestao}
-                  onPress={() => adicionarAlergia(doenca)}
+                  onPress={() => adicionarAlergia(sugestao)}
                 >
-                  <Text style={styles.chipSugestaoTexto}>+ {doenca}</Text>
+                  <Text style={styles.chipSugestaoTexto}>+ {sugestao}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -346,7 +684,7 @@ export default function Perfil({ usuario, onSair }) {
           <View style={styles.inputLinha}>
             <TextInput
               style={styles.input}
-              placeholder="Filtrar doença cadastrada..."
+              placeholder="Ex.: Amendoim, Leite, Dipirona..."
               placeholderTextColor="#94A3B8"
               value={novaAlergia}
               onChangeText={(t) => {
@@ -364,13 +702,17 @@ export default function Perfil({ usuario, onSair }) {
         </View>
       </View>
 
-     
       <View style={[styles.gridLinha, isDesktop && styles.gridLinhaDesktop]}>
-     
+        {/* DOENÇAS E CONDIÇÕES DE SAÚDE (Traduzido para PT-BR) */}
         <View style={[styles.cardSecao, isDesktop && { flex: 1 }]}>
           <View style={styles.secaoHeader}>
             <Text style={styles.secaoTitulo}>Doenças e Condições de Saúde</Text>
-            <Text style={styles.secaoMeta}>{doencas.length} registro(s)</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              {buscandoDoencas && (
+                <ActivityIndicator size="small" color="#1E467A" />
+              )}
+              <Text style={styles.secaoMeta}>{doencas.length} registro(s)</Text>
+            </View>
           </View>
 
           <ScrollView
@@ -388,24 +730,44 @@ export default function Perfil({ usuario, onSair }) {
             ))}
           </ScrollView>
 
+          {sugestoesDoencasApi.length > 0 && (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.sugestoesScroll}
+              contentContainerStyle={styles.sugestoesLinha}
+            >
+              {sugestoesDoencasApi.map((condicao, idx) => (
+                <TouchableOpacity
+                  key={idx}
+                  style={styles.chipSugestaoDoenca}
+                  onPress={() => adicionarDoenca(condicao)}
+                >
+                  <Text style={styles.chipSugestaoDoencaTexto}>
+                    + {condicao}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
+
           <View style={styles.inputLinha}>
             <TextInput
               style={styles.input}
-              placeholder="Ex.: Diabetes Tipo 2, Asma..."
+              placeholder="Buscar condição (ex.: Diabetes, Asma)..."
               placeholderTextColor="#94A3B8"
               value={novaDoenca}
               onChangeText={setNovaDoenca}
             />
             <TouchableOpacity
               style={styles.botaoAdicionar}
-              onPress={adicionarDoenca}
+              onPress={() => adicionarDoenca()}
             >
               <Text style={styles.botaoAdicionarTexto}>+ Adicionar</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        
         <View style={[styles.cardSecao, isDesktop && { flex: 1 }]}>
           <View style={styles.secaoHeader}>
             <View style={{ flex: 1 }}>
@@ -433,8 +795,18 @@ export default function Perfil({ usuario, onSair }) {
                   <Text style={styles.vacinaNome}>{vac.nome}</Text>
                   <Text style={styles.vacinaDetalhe}>{vac.detalhe}</Text>
                 </View>
-                <View style={styles.vacinaDataBadge}>
-                  <Text style={styles.vacinaDataTexto}>{vac.data}</Text>
+
+                <View style={styles.vacinaAcoes}>
+                  <View style={styles.vacinaDataBadge}>
+                    <Text style={styles.vacinaDataTexto}>{vac.data}</Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={styles.botaoRemoverItem}
+                    onPress={() => removerVacina(vac.id)}
+                  >
+                    <Text style={styles.botaoRemoverTexto}>✕</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             ))}
@@ -442,73 +814,138 @@ export default function Perfil({ usuario, onSair }) {
         </View>
       </View>
 
-  
       <View style={styles.cardSecao}>
-        <View style={styles.secaoHeader}>
+        <View
+          style={[
+            styles.secaoHeader,
+            !isDesktop && styles.secaoHeaderMobile,
+          ]}
+        >
           <Text style={styles.secaoTitulo}>Meus Documentos Pessoais</Text>
           <TouchableOpacity
-            style={styles.botaoAnexar}
+            style={[
+              styles.botaoAnexar,
+              !isDesktop && styles.botaoAnexarMobile,
+            ]}
             onPress={() => setModalDoc(true)}
           >
-            <Text style={styles.botaoAnexarTexto}>+ Anexar Documento</Text>
+            <Text
+              style={[
+                styles.botaoAnexarTexto,
+                !isDesktop && styles.botaoAnexarTextoMobile,
+              ]}
+            >
+              + Anexar Documento
+            </Text>
           </TouchableOpacity>
         </View>
 
         <View style={[styles.dadosGrid, isDesktop && styles.dadosGridDesktop]}>
           <View style={styles.dadoItem}>
             <Text style={styles.dadoLabel}>CPF</Text>
-            <Text style={styles.dadoValor}>{dadosSaude.cpf}</Text>
+            <Text style={styles.dadoValor}>{dadosSaude.cpf || '—'}</Text>
           </View>
           <View style={styles.dadoItem}>
             <Text style={styles.dadoLabel}>RG</Text>
-            <Text style={styles.dadoValor}>{dadosSaude.rg}</Text>
+            <Text style={styles.dadoValor}>{dadosSaude.rg || '—'}</Text>
           </View>
           <View style={styles.dadoItem}>
             <Text style={styles.dadoLabel}>TIPO SANGUÍNEO</Text>
-            <Text style={[styles.dadoValor, { color: '#DC2626' }]}>
-              {dadosSaude.sangue}
+            <Text
+              style={[
+                styles.dadoValor,
+                {
+                  color:
+                    dadosSaude.sangue && dadosSaude.sangue !== 'Não sei'
+                      ? '#DC2626'
+                      : '#475569',
+                },
+              ]}
+            >
+              {dadosSaude.sangue || 'Não sei'}
             </Text>
           </View>
           <View style={styles.dadoItem}>
             <Text style={styles.dadoLabel}>EMERGÊNCIA</Text>
-            <Text style={styles.dadoValor}>{dadosSaude.emergencia}</Text>
+            <Text style={styles.dadoValor}>
+              {dadosSaude.emergenciaNome
+                ? `${dadosSaude.emergenciaNome}${dadosSaude.emergenciaTelefone ? ` • ${dadosSaude.emergenciaTelefone}` : ''}`
+                : dadosSaude.emergencia || 'Não informado'}
+            </Text>
           </View>
         </View>
 
         <View style={[styles.docsGrid, isDesktop && styles.docsGridDesktop]}>
-          {documentos.map((doc) => (
-            <View
-              key={doc.id}
-              style={[styles.docCard, isDesktop && styles.docCardDesktop]}
-            >
-              <View style={{ flex: 1, paddingRight: 8 }}>
-                <Text style={styles.docTitulo}>{doc.titulo}</Text>
-                <Text style={styles.docNumero}>{doc.numero}</Text>
-              </View>
+          {documentos.map((doc) => {
+            const temArquivo = Boolean(doc.arquivoUri);
+            const ehPdf = doc.arquivoTipo === 'pdf';
+
+            return (
               <View
-                style={[
-                  styles.docBadge,
-                  doc.status === 'Validado'
-                    ? styles.docBadgeValidado
-                    : styles.docBadgeDigitalizado,
-                ]}
+                key={doc.id}
+                style={[styles.docCard, isDesktop && styles.docCardDesktop]}
               >
-                <Text
-                  style={[
-                    styles.docBadgeTexto,
-                    doc.status === 'Validado'
-                      ? styles.docBadgeTextoValidado
-                      : styles.docBadgeTextoDigitalizado,
-                  ]}
+                <TouchableOpacity
+                  style={{ flex: 1, paddingRight: 8 }}
+                  activeOpacity={temArquivo ? 0.75 : 1}
+                  onPress={() => abrirDocumentoAnexado(doc)}
                 >
-                  {doc.status}
-                </Text>
+                  <Text style={styles.docTitulo}>{doc.titulo}</Text>
+                  <Text style={styles.docNumero} numberOfLines={1}>
+                    {doc.numero}
+                  </Text>
+                  {temArquivo && (
+                    <Text style={styles.docAbrirLink}>
+                      {ehPdf ? 'Abrir PDF →' : 'Ver Foto →'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+
+                <View style={styles.docAcoes}>
+                  <View
+                    style={[
+                      styles.docBadge,
+                      doc.status === 'Validado'
+                        ? styles.docBadgeValidado
+                        : ehPdf
+                        ? styles.docBadgePdf
+                        : styles.docBadgeDigitalizado,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.docBadgeTexto,
+                        doc.status === 'Validado'
+                          ? styles.docBadgeTextoValidado
+                          : ehPdf
+                          ? styles.docBadgeTextoPdf
+                          : styles.docBadgeTextoDigitalizado,
+                      ]}
+                    >
+                      {doc.status}
+                    </Text>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <TouchableOpacity
+                      style={styles.botaoEditarDocumento}
+                      onPress={() => abrirEdicaoDocumento(doc)}
+                    >
+                      <Text style={styles.botaoEditarDocumentoTexto}>Editar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.botaoRemoverItem}
+                      onPress={() => removerDocumento(doc.id)}
+                    >
+                      <Text style={styles.botaoRemoverTexto}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
               </View>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </View>
-
 
       {!isDesktop && onSair && (
         <TouchableOpacity style={styles.botaoSairMobile} onPress={onSair}>
@@ -516,7 +953,7 @@ export default function Perfil({ usuario, onSair }) {
         </TouchableOpacity>
       )}
 
-   
+      {/* MODAL EDITAR DADOS */}
       <Modal
         visible={modalEditar}
         transparent={true}
@@ -524,97 +961,172 @@ export default function Perfil({ usuario, onSair }) {
         onRequestClose={() => setModalEditar(false)}
       >
         <View style={styles.modalFundo}>
-          <View style={styles.modalBox}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitulo}>Editar Dados e Cartão SUS</Text>
-              <TouchableOpacity onPress={() => setModalEditar(false)}>
-                <Text style={styles.textoFechar}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.modalLabel}>Número CNS (Cartão SUS)</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={formDados.cns}
-              onChangeText={(t) => setFormDados({ ...formDados, cns: t })}
-            />
-
-            <View style={styles.linhaDupla}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalLabel}>Nascimento</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  placeholder="DD/MM/AAAA"
-                  keyboardType="numeric"
-                  maxLength={10}
-                  value={formDados.nascimento}
-                  onChangeText={(t) =>
-                    setFormDados({
-                      ...formDados,
-                      nascimento: formatarData(t),
-                    })
-                  }
-                />
+          <ScrollView contentContainerStyle={styles.modalScrollCenter}>
+            <View style={styles.modalBox}>
+              <View style={styles.modalHeader}>
+                <Text style={styles.modalTitulo}>Editar Dados e Cartão SUS</Text>
+                <TouchableOpacity onPress={() => setModalEditar(false)}>
+                  <Text style={styles.textoFechar}>✕</Text>
+                </TouchableOpacity>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalLabel}>Tipo Sanguíneo</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  value={formDados.sangue}
-                  onChangeText={(t) =>
-                    setFormDados({ ...formDados, sangue: t })
-                  }
-                />
+
+              {erroForm ? (
+                <View style={styles.erroFormBox}>
+                  <Text style={styles.erroFormTexto}>{erroForm}</Text>
+                </View>
+              ) : null}
+
+              <Text style={styles.modalLabel}>Número CNS (15 dígitos)</Text>
+              <TextInput
+                style={styles.modalInput}
+                placeholder="000 0000 0000 0000"
+                placeholderTextColor="#94A3B8"
+                keyboardType="numeric"
+                maxLength={18}
+                value={formDados.cns}
+                onChangeText={(t) =>
+                  setFormDados({ ...formDados, cns: formatarCns(t) })
+                }
+              />
+
+              <Text style={styles.modalLabel}>Nascimento</Text>
+              <TextInput
+                style={styles.modalInput}
+                placeholder="DD/MM/AAAA"
+                placeholderTextColor="#94A3B8"
+                keyboardType="numeric"
+                maxLength={10}
+                value={formDados.nascimento}
+                onChangeText={(t) =>
+                  setFormDados({
+                    ...formDados,
+                    nascimento: formatarData(t),
+                  })
+                }
+              />
+
+              <Text style={styles.modalLabel}>Tipo Sanguíneo</Text>
+              <View style={styles.sangueGrid}>
+                {TIPOS_SANGUINEOS.map((tipo) => {
+                  const selecionado = formDados.sangue === tipo;
+                  const ehNaoSei = tipo === 'Não sei';
+
+                  return (
+                    <TouchableOpacity
+                      key={tipo}
+                      style={[
+                        styles.sangueChip,
+                        ehNaoSei && styles.sangueChipNaoSei,
+                        selecionado &&
+                          (ehNaoSei
+                            ? styles.sangueChipNaoSeiAtivo
+                            : styles.sangueChipAtivo),
+                      ]}
+                      onPress={() =>
+                        setFormDados({ ...formDados, sangue: tipo })
+                      }
+                    >
+                      <Text
+                        style={[
+                          styles.sangueChipTexto,
+                          selecionado && styles.sangueChipTextoAtivo,
+                        ]}
+                      >
+                        {tipo}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              <View style={styles.linhaDupla}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalLabel}>CPF</Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    placeholder="000.000.000-00"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="numeric"
+                    maxLength={14}
+                    value={formDados.cpf}
+                    onChangeText={(t) =>
+                      setFormDados({ ...formDados, cpf: formatarCpf(t) })
+                    }
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalLabel}>RG</Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    placeholder="00.000.000-0"
+                    placeholderTextColor="#94A3B8"
+                    maxLength={12}
+                    value={formDados.rg}
+                    onChangeText={(t) =>
+                      setFormDados({ ...formDados, rg: formatarRg(t) })
+                    }
+                  />
+                </View>
+              </View>
+
+              <View style={styles.linhaDupla}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalLabel}>
+                    Nome do Contato de Emergência
+                  </Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    placeholder="Ex.: Maria Silva"
+                    placeholderTextColor="#94A3B8"
+                    maxLength={50}
+                    value={formDados.emergenciaNome}
+                    onChangeText={(t) =>
+                      setFormDados({
+                        ...formDados,
+                        emergenciaNome: formatarNomePessoa(t),
+                      })
+                    }
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalLabel}>Telefone de Emergência</Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    placeholder="(00) 00000-0000"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="phone-pad"
+                    maxLength={15}
+                    value={formDados.emergenciaTelefone}
+                    onChangeText={(t) =>
+                      setFormDados({
+                        ...formDados,
+                        emergenciaTelefone: formatarTelefone(t),
+                      })
+                    }
+                  />
+                </View>
+              </View>
+
+              <View style={styles.modalBotoes}>
+                <TouchableOpacity
+                  style={styles.botaoCancelar}
+                  onPress={() => setModalEditar(false)}
+                >
+                  <Text style={styles.textoCancelar}>Cancelar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.botaoSalvar}
+                  onPress={salvarDadosSaude}
+                >
+                  <Text style={styles.textoSalvar}>Salvar Alterações</Text>
+                </TouchableOpacity>
               </View>
             </View>
-
-            <View style={styles.linhaDupla}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalLabel}>CPF</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  value={formDados.cpf}
-                  onChangeText={(t) => setFormDados({ ...formDados, cpf: t })}
-                />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.modalLabel}>RG</Text>
-                <TextInput
-                  style={styles.modalInput}
-                  value={formDados.rg}
-                  onChangeText={(t) => setFormDados({ ...formDados, rg: t })}
-                />
-              </View>
-            </View>
-
-            <Text style={styles.modalLabel}>Contato de Emergência</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={formDados.emergencia}
-              onChangeText={(t) =>
-                setFormDados({ ...formDados, emergencia: t })
-              }
-            />
-
-            <View style={styles.modalBotoes}>
-              <TouchableOpacity
-                style={styles.botaoCancelar}
-                onPress={() => setModalEditar(false)}
-              >
-                <Text style={styles.textoCancelar}>Cancelar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.botaoSalvar}
-                onPress={salvarDadosSaude}
-              >
-                <Text style={styles.textoSalvar}>Salvar Alterações</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          </ScrollView>
         </View>
       </Modal>
 
-   
+      {/* MODAL REGISTRAR NOVA VACINA */}
       <Modal
         visible={modalVacina}
         transparent={true}
@@ -635,6 +1147,7 @@ export default function Perfil({ usuario, onSair }) {
               style={styles.modalInput}
               placeholder="Ex.: Febre Amarela"
               placeholderTextColor="#94A3B8"
+              maxLength={60}
               value={vacinaNome}
               onChangeText={setVacinaNome}
             />
@@ -644,6 +1157,7 @@ export default function Perfil({ usuario, onSair }) {
               style={styles.modalInput}
               placeholder="Ex.: Dose Única • UBS Central"
               placeholderTextColor="#94A3B8"
+              maxLength={60}
               value={vacinaDetalhe}
               onChangeText={setVacinaDetalhe}
             />
@@ -677,18 +1191,32 @@ export default function Perfil({ usuario, onSair }) {
         </View>
       </Modal>
 
-  
+      {/* MODAL ANEXAR DOCUMENTO */}
       <Modal
         visible={modalDoc}
         transparent={true}
         animationType="fade"
-        onRequestClose={() => setModalDoc(false)}
+        onRequestClose={fecharModalDoc}
       >
-        <View style={styles.modalFundo}>
-          <View style={styles.modalBox}>
+        <View
+          style={[
+            styles.modalFundo,
+            !isDesktop && styles.modalFundoMobile,
+          ]}
+        >
+          <View
+            style={[
+              styles.modalBox,
+              !isDesktop && styles.modalBoxMobile,
+            ]}
+          >
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitulo}>Anexar Documento Pessoal</Text>
-              <TouchableOpacity onPress={() => setModalDoc(false)}>
+              <Text style={styles.modalTitulo}>
+                {docEditando
+                  ? 'Editar Documento Pessoal'
+                  : 'Anexar Documento ou Receita'}
+              </Text>
+              <TouchableOpacity onPress={fecharModalDoc}>
                 <Text style={styles.textoFechar}>✕</Text>
               </TouchableOpacity>
             </View>
@@ -696,25 +1224,68 @@ export default function Perfil({ usuario, onSair }) {
             <Text style={styles.modalLabel}>Tipo de Documento *</Text>
             <TextInput
               style={styles.modalInput}
-              placeholder="Ex.: Carteirinha do Convênio / CNH"
+              placeholder="Ex.: Receita Médica - Cardiologia"
               placeholderTextColor="#94A3B8"
+              maxLength={60}
               value={docTitulo}
               onChangeText={setDocTitulo}
             />
 
-            <Text style={styles.modalLabel}>Número / Identificação</Text>
+            <Text style={styles.modalLabel}>Observação / Número</Text>
             <TextInput
               style={styles.modalInput}
-              placeholder="Ex.: 0045.8891.2210"
+              placeholder="Ex.: Uso contínuo • Dr. Carlos"
               placeholderTextColor="#94A3B8"
+              maxLength={60}
               value={docNumero}
               onChangeText={setDocNumero}
             />
 
+            <Text style={styles.modalLabel}>
+              Arquivo da Receita (Foto ou PDF)
+            </Text>
+
+            {Platform.OS === 'web' && (
+              <input
+                ref={inputArquivoWebRef}
+                type="file"
+                accept="image/*,application/pdf"
+                style={{ display: 'none' }}
+                onChange={aoEscolherArquivoWeb}
+              />
+            )}
+
+            <TouchableOpacity
+              style={[
+                styles.areaUpload,
+                !isDesktop && styles.areaUploadMobile,
+              ]}
+              onPress={selecionarArquivoReceita}
+            >
+              <Text style={styles.uploadTitulo}>
+                {docArquivo
+                  ? '✓ Arquivo selecionado (clique para trocar)'
+                  : '+ Selecionar Foto ou PDF da Receita'}
+              </Text>
+              <Text style={styles.uploadSub}>
+                {docArquivo
+                  ? `${docArquivo.nome} (${docArquivo.tipo.toUpperCase()})`
+                  : 'Formatos aceitos: JPG, PNG ou PDF'}
+              </Text>
+            </TouchableOpacity>
+
+            {docArquivo && docArquivo.tipo === 'imagem' && (
+              <Image
+                source={{ uri: docArquivo.uri }}
+                style={styles.previewImagem}
+                resizeMode="cover"
+              />
+            )}
+
             <View style={styles.modalBotoes}>
               <TouchableOpacity
                 style={styles.botaoCancelar}
-                onPress={() => setModalDoc(false)}
+                onPress={fecharModalDoc}
               >
                 <Text style={styles.textoCancelar}>Cancelar</Text>
               </TouchableOpacity>
@@ -722,9 +1293,48 @@ export default function Perfil({ usuario, onSair }) {
                 style={styles.botaoSalvar}
                 onPress={salvarDocumento}
               >
-                <Text style={styles.textoSalvar}>Anexar</Text>
+                <Text style={styles.textoSalvar}>
+                  {docEditando ? 'Salvar Alterações' : 'Anexar'}
+                </Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* MODAL VISUALIZAR DOCUMENTO */}
+      <Modal
+        visible={docVisualizando !== null}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setDocVisualizando(null)}
+      >
+        <View style={styles.modalFundo}>
+          <View style={[styles.modalBox, { maxWidth: 520 }]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitulo}>{docVisualizando?.titulo}</Text>
+              <TouchableOpacity onPress={() => setDocVisualizando(null)}>
+                <Text style={styles.textoFechar}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            {docVisualizando?.arquivoUri && (
+              <Image
+                source={{ uri: docVisualizando.arquivoUri }}
+                style={styles.imagemModalCompleta}
+                resizeMode="contain"
+              />
+            )}
+
+            <TouchableOpacity
+              style={[
+                styles.botaoEditar,
+                { alignSelf: 'stretch', alignItems: 'center', marginTop: 14 },
+              ]}
+              onPress={() => setDocVisualizando(null)}
+            >
+              <Text style={styles.botaoEditarTexto}>Fechar Visualização</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -738,8 +1348,6 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
     gap: 14,
   },
-
-  /* Cabeçalho */
   topoCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -775,8 +1383,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-
-  /* Grid responsivo */
   gridLinha: {
     gap: 14,
   },
@@ -784,8 +1390,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
   },
-
-  /* Cartão SUS */
   cartaoSus: {
     backgroundColor: '#134E7A',
     borderRadius: 16,
@@ -905,8 +1509,6 @@ const styles = StyleSheet.create({
     height: 14,
     backgroundColor: '#0F172A',
   },
-
-  /* Cards de Seção */
   cardSecao: {
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
@@ -920,6 +1522,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 12,
+  },
+  secaoHeaderMobile: {
+    alignItems: 'flex-start',
+    gap: 8,
   },
   tituloComPonto: {
     flexDirection: 'row',
@@ -947,8 +1553,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-
-  /* Alergias (somente doenças existentes) */
   scrollAlergias: {
     maxHeight: 86,
     marginBottom: 8,
@@ -989,15 +1593,28 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   chipSugestao: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: '#FEF2F2',
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: '#FECACA',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 14,
   },
   chipSugestaoTexto: {
-    color: '#334155',
+    color: '#991B1B',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  chipSugestaoDoenca: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 14,
+  },
+  chipSugestaoDoencaTexto: {
+    color: '#1E40AF',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -1007,8 +1624,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 6,
   },
-
-  /* Doenças com scroll fixo */
   scrollListaCard: {
     maxHeight: 150,
     marginBottom: 12,
@@ -1039,8 +1654,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-
-  /* Inputs inline */
   inputLinha: {
     flexDirection: 'row',
     gap: 8,
@@ -1080,8 +1693,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
-
-  /* Vacinas com scroll fixo */
   botaoVacina: {
     backgroundColor: '#15803D',
     paddingHorizontal: 12,
@@ -1120,6 +1731,11 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 2,
   },
+  vacinaAcoes: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   vacinaDataBadge: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -1133,18 +1749,52 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
   },
-
-  /* Documentos Pessoais */
+  botaoRemoverItem: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botaoRemoverTexto: {
+    color: '#64748B',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  botaoEditarDocumento: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  botaoEditarDocumentoTexto: {
+    color: '#1E293B',
+    fontSize: 11,
+    fontWeight: '700',
+  },
   botaoAnexar: {
     backgroundColor: '#13294B',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 8,
   },
+  botaoAnexarMobile: {
+    flexShrink: 1,
+    maxWidth: 150,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+  },
   botaoAnexarTexto: {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
+  },
+  botaoAnexarTextoMobile: {
+    fontSize: 10,
+    textAlign: 'center',
   },
   dadosGrid: {
     backgroundColor: '#F8FAFC',
@@ -1203,6 +1853,17 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 3,
   },
+  docAbrirLink: {
+    color: '#2563EB',
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 5,
+  },
+  docAcoes: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   docBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -1214,6 +1875,9 @@ const styles = StyleSheet.create({
   docBadgeDigitalizado: {
     backgroundColor: '#DBEAFE',
   },
+  docBadgePdf: {
+    backgroundColor: '#FEE2E2',
+  },
   docBadgeTexto: {
     fontSize: 11,
     fontWeight: '800',
@@ -1224,8 +1888,51 @@ const styles = StyleSheet.create({
   docBadgeTextoDigitalizado: {
     color: '#1D4ED8',
   },
-
-  /* Botão Sair Mobile */
+  docBadgeTextoPdf: {
+    color: '#DC2626',
+  },
+  areaUpload: {
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#3B82F6',
+    backgroundColor: '#EFF6FF',
+    borderRadius: 12,
+    padding: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  areaUploadMobile: {
+    width: '100%',
+    maxWidth: '100%',
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+  },
+  uploadTitulo: {
+    color: '#1D4ED8',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  uploadSub: {
+    color: '#475569',
+    fontSize: 11,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  previewImagem: {
+    width: '100%',
+    height: 130,
+    borderRadius: 10,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  imagemModalCompleta: {
+    width: '100%',
+    height: 360,
+    borderRadius: 10,
+    backgroundColor: '#F8FAFC',
+  },
   botaoSairMobile: {
     height: 48,
     borderRadius: 12,
@@ -1241,14 +1948,20 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '800',
   },
-
-  /* Modais */
   modalFundo: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
+  },
+  modalFundoMobile: {
+    padding: 10,
+  },
+  modalScrollCenter: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   modalBox: {
     width: '100%',
@@ -1257,6 +1970,10 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 20,
     elevation: 6,
+  },
+  modalBoxMobile: {
+    maxHeight: '90%',
+    padding: 14,
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1272,6 +1989,19 @@ const styles = StyleSheet.create({
   textoFechar: {
     color: '#64748B',
     fontSize: 18,
+    fontWeight: '700',
+  },
+  erroFormBox: {
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 6,
+  },
+  erroFormTexto: {
+    color: '#DC2626',
+    fontSize: 12,
     fontWeight: '700',
   },
   modalLabel: {
@@ -1290,6 +2020,40 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     color: '#0F172A',
     fontSize: 14,
+  },
+  sangueGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  sangueChip: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+    minWidth: 54,
+    alignItems: 'center',
+  },
+  sangueChipNaoSei: {
+    paddingHorizontal: 16,
+  },
+  sangueChipAtivo: {
+    backgroundColor: '#DC2626',
+    borderColor: '#DC2626',
+  },
+  sangueChipNaoSeiAtivo: {
+    backgroundColor: '#13294B',
+    borderColor: '#13294B',
+  },
+  sangueChipTexto: {
+    color: '#1E293B',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  sangueChipTextoAtivo: {
+    color: '#FFFFFF',
   },
   linhaDupla: {
     flexDirection: 'row',

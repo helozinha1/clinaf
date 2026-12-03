@@ -3,11 +3,11 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Text,
   TouchableOpacity,
   useWindowDimensions,
   View,
 } from 'react-native';
+import Text from './AccessibleText';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import * as NavigationBar from 'expo-navigation-bar';
 import Consultas from './Consultas';
@@ -17,39 +17,22 @@ import Footer from '../components/footer';
 import Receitas from './Receitas';
 import Estoque from './Estoque';
 
-export default function PaginaInicial({ usuario, onSair }) {
+export default function PaginaInicial({
+  usuario,
+  onSair,
+  fatorFonte = 1,
+  onDiminuirFonte,
+  onNormalizarFonte,
+  onAumentarFonte,
+}) {
   const [aba, setAba] = useState('inicio');
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
-  const [remedios, setRemedios] = useState([
-    {
-      id: 1,
-      hora: '08:00',
-      nome: 'Losartana Potássica 50mg',
-      instrucao: '1 comprimido em jejum',
-      restam: 18,
-      tomado: false,
-    },
-    {
-      id: 2,
-      hora: '12:00',
-      nome: 'Vitamina D3 2.000 UI',
-      instrucao: '1 cápsula junto ao almoço',
-      restam: 24,
-      tomado: true,
-    },
-    {
-      id: 3,
-      hora: '20:00',
-      nome: 'Sinvastatina 20mg',
-      instrucao: '1 comprimido após o jantar',
-      restam: 3,
-      tomado: false,
-    },
-  ]);
+  const [remedios, setRemedios] = useState([]);
+  const [documentosMedicos, setDocumentosMedicos] = useState([]);
 
-  const nomePaciente = usuario?.nome || 'João Batista da Silva';
+  const nomePaciente = usuario?.nome || '';
 
   function obterIniciais(nomeCompleto) {
     if (!nomeCompleto) return 'PA';
@@ -93,6 +76,7 @@ export default function PaginaInicial({ usuario, onSair }) {
             ...item,
             tomado: true,
             restam: item.restam - 1,
+            quantidade: Math.max((item.quantidade ?? item.restam) - 1, 0),
           };
         }
         return item;
@@ -143,7 +127,7 @@ export default function PaginaInicial({ usuario, onSair }) {
                 FICHA CLÍNICA DE EMERGÊNCIA
               </Text>
               <View style={styles.badgeSangue}>
-                <Text style={styles.textoSangue}>Tipo O+</Text>
+                <Text style={styles.textoSangue}>Não informado</Text>
               </View>
             </View>
 
@@ -153,13 +137,13 @@ export default function PaginaInicial({ usuario, onSair }) {
               <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
                 <Text style={styles.fichaLabel}>ALERGIAS</Text>
                 <Text style={styles.fichaValor}>
-                  Dipirona Sódica, Penicilina, Poeira / Ácaros
+                  Nenhuma alergia cadastrada
                 </Text>
               </View>
 
               <View style={[styles.fichaBox, isDesktop && { flex: 1 }]}>
                 <Text style={styles.fichaLabel}>CONTATO FAMILIAR</Text>
-                <Text style={styles.fichaValor}>Maria (19) 99812-4410</Text>
+                <Text style={styles.fichaValor}>Não informado</Text>
               </View>
             </View>
 
@@ -207,7 +191,7 @@ export default function PaginaInicial({ usuario, onSair }) {
               onPress={() => setAba('Consultas')}
             >
               <Text style={styles.cardTagConsulta}>PRÓXIMA CONSULTA</Text>
-              <Text style={styles.cardValor}>Cardiologia • 02/12</Text>
+              <Text style={styles.cardValor}>Nenhuma consulta agendada</Text>
               <Text style={styles.cardLinkConsulta}>
                 Ver detalhes ou agendar pelo CEP →
               </Text>
@@ -304,19 +288,45 @@ export default function PaginaInicial({ usuario, onSair }) {
 
   let conteudo = inicio();
   if (aba === 'Consultas') conteudo = <Consultas />;
-  if (aba === 'Estoque') conteudo = <Estoque />;
-  if (aba === 'Receitas') conteudo = <Receitas />;
+  if (aba === 'Estoque') {
+    conteudo = (
+      <Estoque
+        remedios={remedios}
+        onAlterarRemedios={setRemedios}
+      />
+    );
+  }
+  if (aba === 'Receitas') {
+    conteudo = (
+      <Receitas
+        documentos={documentosMedicos}
+        onAlterarDocumentos={setDocumentosMedicos}
+      />
+    );
+  }
   if (aba === 'perfil') conteudo = <Perfil usuario={usuario} onSair={onSair} />;
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={styles.container}>
-        <Navbar />
+      <SafeAreaView
+        style={[
+          styles.container,
+        ]}
+      >
+        <Navbar
+          fatorFonte={fatorFonte}
+          onDiminuirFonte={onDiminuirFonte}
+          onNormalizarFonte={onNormalizarFonte}
+          onAumentarFonte={onAumentarFonte}
+        />
 
         {isDesktop ? (
           <View style={styles.corpoDesktop}>
             <View style={styles.sidebarDesktop}>
-              <Footer abaAtiva={aba} onMudarAba={setAba} />
+              <Footer
+                abaAtiva={aba}
+                onMudarAba={setAba}
+              />
             </View>
             <ScrollView
               style={styles.scrollDesktop}
@@ -336,7 +346,11 @@ export default function PaginaInicial({ usuario, onSair }) {
               {aba === 'inicio' && renderCabecalhoPaciente()}
               {conteudo}
             </ScrollView>
-            <Footer abaAtiva={aba} onMudarAba={setAba} />
+            <Footer
+              abaAtiva={aba}
+              onMudarAba={setAba}
+            
+            />
           </>
         )}
       </SafeAreaView>
@@ -374,8 +388,10 @@ const styles = StyleSheet.create({
     maxWidth: 1120,
   },
   sidebarDesktop: {
-    width: 240,
+    width: 260,
     flexShrink: 0,
+    paddingTop: 24,
+    paddingHorizontal: 20,
   },
   conteudoPrincipalDesktop: {
     flex: 1,

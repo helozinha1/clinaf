@@ -1,11 +1,11 @@
 import {
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import Text from './AccessibleText';
 
 const ABAS = [
   { id: 'inicio', label: 'Início', icon: 'home-outline', iconAtivo: 'home' },
@@ -15,12 +15,20 @@ const ABAS = [
   { id: 'perfil', label: 'Perfil', icon: 'person-outline', iconAtivo: 'person' },
 ];
 
-export default function Footer({ abaAtiva, onMudarAba }) {
+export default function Footer({
+  abaAtiva,
+  onMudarAba,
+}) {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
   return (
-    <View style={[styles.tabBar, isDesktop && styles.tabBarDesktop]}>
+    <View
+      style={[
+        styles.tabBar,
+        isDesktop && styles.tabBarDesktop,
+      ]}
+    >
       {ABAS.map((item) => {
         const ativa = abaAtiva === item.id;
         const corItem = ativa ? '#1E467A' : '#64748B';
@@ -69,10 +77,12 @@ const styles = StyleSheet.create({
   },
   tabBarDesktop: {
     width: '100%',
+    minWidth: 220,
+    minHeight: 344,
     flexDirection: 'column',
     justifyContent: 'flex-start',
     alignItems: 'stretch',
-    padding: 12,
+    padding: 16,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
@@ -88,6 +98,7 @@ const styles = StyleSheet.create({
   },
   tabItemDesktop: {
     flex: 0,
+    minHeight: 58,
     flexDirection: 'row',
     justifyContent: 'flex-start',
     paddingVertical: 12,
